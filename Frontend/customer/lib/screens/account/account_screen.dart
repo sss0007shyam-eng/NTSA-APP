@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../l10n/tr.dart';
 import 'package:provider/provider.dart';
+import '../../core/api_client.dart';
 import '../../core/app_colors.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
@@ -93,11 +94,55 @@ class AccountScreen extends StatelessWidget {
                 if (context.mounted) Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false);
               },
             ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton.icon(
+                onPressed: () => _confirmDelete(context),
+                icon: Icon(Icons.delete_forever_outlined, size: 18, color: AppColors.textMuted),
+                label: Text(context.tr('account.delete.button'), style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Asks once, plainly, what is lost -- then deletes the account on the server
+/// and signs out. The server refuses while an order or return is under way and
+/// says why; that message is shown as is.
+Future<void> _confirmDelete(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(dialogContext.tr('account.delete.title')),
+      content: Text(dialogContext.tr('account.delete.body')),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(dialogContext.tr('account.delete.cancel'))),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(dialogContext.tr('account.delete.confirm'), style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700)),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final failed = context.tr('account.delete.failed');
+  try {
+    await ApiClient.instance.delete('/me');
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(e is ApiException ? e.message : failed)));
+    return;
+  }
+  if (!context.mounted) return;
+  final done = context.tr('account.delete.done');
+  context.read<CartProvider>().clear();
+  context.read<WishlistProvider>().clear();
+  await context.read<AuthProvider>().signOut();
+  messenger.showSnackBar(SnackBar(content: Text(done)));
+  if (context.mounted) Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false);
 }
 
 class _MenuTile extends StatelessWidget {

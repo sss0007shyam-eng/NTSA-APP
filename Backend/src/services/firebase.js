@@ -13,6 +13,13 @@ export async function verifyCustomer(token) {
   try { return await getAuth(app()).verifyIdToken(token, true); }
   catch (e) { if (e.status) throw e; throw new HttpError(401, 'Invalid or expired Firebase token'); }
 }
+/// Removes a deleted customer's phone sign-in from Firebase too. Best effort:
+/// our own data is already gone, so a Firebase hiccup must not undo that.
+export async function deleteFirebaseUser(uid) {
+  if (!process.env.FIREBASE_PROJECT_ID) return;
+  try { await getAuth(app()).deleteUser(uid); }
+  catch (e) { if (e.code !== 'auth/user-not-found') console.warn('Firebase user delete failed'); }
+}
 
 /// True once the Firebase service account is set -- then product photos and
 /// chat attachments can be stored in Firebase (Google Cloud) Storage instead

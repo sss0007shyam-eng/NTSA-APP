@@ -12,7 +12,7 @@ import { rankByImage, visualSearchEnabled } from './services/visualSearch.js';
 import { interpretQuery, searchTerms, describeQuery, pickResults } from './lib/shopQuery.js';
 import { variantFor, priceFor, publicSizePrices } from './lib/variants.js';
 import { auth, roles, tokenFor } from './services/auth.js';
-import { verifyCustomer, pushToUser } from './services/firebase.js';
+import { verifyCustomer, pushToUser, deleteFirebaseUser } from './services/firebase.js';
 import { knownDevice, registerDevice, startOtpChallenge, completeOtpChallenge, deviceLabel, listDevices } from './services/sellerDevices.js';
 import { recordShipmentEvent, normalizeStatus } from './services/shipping.js';
 import { trackingLinkFor, matchCourier, courierPartnerJoin } from './lib/courier.js';
@@ -293,6 +293,36 @@ router.post('/me/password', roles('ADMIN', 'PACKING', 'SALES', 'SUPPORT', 'VENDO
 router.post('/me/photo', customer, multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('photo'), async (req, res) => {
   const { url } = await uploadImage(req.file);
   res.json(await db.user.update({ where: { id: req.actor.id }, data: { photoUrl: url } }));
+});
+// A customer deleting their own account (a Play Store requirement). Personal
+// data goes: name, phone, email, photo, addresses, cart, wishlist, reviews and
+// the Firebase sign-in. Past orders stay, detached from any person, because
+// invoices must be kept for tax law. Refused while an order or a return is
+// still under way, so nobody loses track of a parcel or a refund.
+const OPEN_ORDER = ['PENDING_PAYMENT', 'PLACED', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY'];
+const OPEN_REFUND = ['REQUESTED', 'APPROVED', 'PICKUP_SCHEDULED', 'PICKED_UP'];
+router.delete('/me', customer, async (req, res) => {
+  const id = req.actor.id;
+  const [openOrders, openRefunds] = await Promise.all([
+    db.order.count({ where: { userId: id, status: { in: OPEN_ORDER } } }),
+    db.refund.count({ where: { status: { in: OPEN_REFUND }, orderItem: { order: { userId: id } } } }),
+  ]);
+  requireThat(!openOrders, 409, 'You have an order on its way. Please wait until it is delivered, or cancel it, before deleting your account.');
+  requireThat(!openRefunds, 409, 'You have a return or refund in progress. Please wait until it is completed before deleting your account.');
+  const firebaseUid = req.actor.account.firebaseUid;
+  await atomic(async tx => {
+    await tx.address.deleteMany({ where: { userId: id } });
+    await tx.cartItem.deleteMany({ where: { userId: id } });
+    await tx.wishlist.deleteMany({ where: { userId: id } });
+    await tx.review.deleteMany({ where: { userId: id } });
+    await tx.user.update({ where: { id }, data: {
+      name: 'Deleted user', email: null, phone: null, photoUrl: null, fcmToken: null,
+      // Frees the Firebase id, so the same phone can sign up again afresh.
+      firebaseUid: `deleted:${id}`, deletedAt: new Date(),
+    } });
+  });
+  if (!firebaseUid.startsWith('local-demo-') && !firebaseUid.startsWith('seed-')) await deleteFirebaseUser(firebaseUid);
+  res.status(204).end();
 });
 // Generic customer-facing image upload, e.g. for attaching a photo to a review.
 router.post('/uploads', customer, multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('image'), async (req, res) => res.status(201).json(await uploadImage(req.file)));
@@ -699,6 +729,7 @@ router.get('/admin/customers', async (req, res) => {
            MAX(o."createdAt") AS "lastOrderAt"
     FROM users u
     LEFT JOIN orders o ON o."userId" = u.id
+    WHERE u."deletedAt" IS NULL
     GROUP BY u.id
     ORDER BY u."createdAt" DESC
     LIMIT 500`;

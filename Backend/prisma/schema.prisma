@@ -49,6 +49,10 @@ model User {
   // Set by the admin for fraud/abuse; a blocked customer can't sign in or use
   // an existing session.
   blocked Boolean @default(false)
+  // Set when the customer deletes their account from the app. The row stays
+  // (anonymised) because past orders and invoices must be kept for tax law,
+  // but it can no longer sign in -- the same phone signs up as a new account.
+  deletedAt DateTime?
   createdAt DateTime @default(now())
   addresses Address[]
   orders Order[]
