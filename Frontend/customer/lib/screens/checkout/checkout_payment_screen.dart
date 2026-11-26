@@ -21,11 +21,15 @@ class CheckoutPaymentScreen extends StatefulWidget {
 }
 
 class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
-  PaymentMethod _method = PaymentMethod.razorpay;
+  PaymentMethod _method = PaymentMethod.cod;
   // UPI, card and net banking all go through the same gateway method; this
   // only tracks which tile the shopper picked.
   String _gatewayTile = 'upi';
   int? _walletBalance;
+  // The gateway tiles post a DEMO payment until Razorpay is wired into the
+  // app, and the backend accepts that only in DEMO_MODE -- so on the live
+  // server they stay hidden and the shopper pays by COD or wallet.
+  bool _onlinePayments = false;
 
   @override
   void initState() {
@@ -33,6 +37,9 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     ApiClient.instance.get('/wallet').then((data) {
       if (data != null && mounted) setState(() => _walletBalance = (data['balancePaise'] as num?)?.toInt() ?? 0);
     }).catchError((_) {});
+    ApiClient.instance.demoMode().then((demo) {
+      if (mounted) setState(() => _onlinePayments = demo);
+    });
   }
 
   void _pickGateway(String tile) => setState(() {
@@ -46,7 +53,8 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     final totalPaise = context.watch<CartProvider>().subtotalPaise;
     final walletUsable = _walletBalance != null && _walletBalance! >= totalPaise;
     // The balance may have loaded (or the cart changed) after Wallet was picked.
-    final method = _method == PaymentMethod.wallet && !walletUsable ? PaymentMethod.razorpay : _method;
+    var method = _method == PaymentMethod.wallet && !walletUsable ? PaymentMethod.cod : _method;
+    if (method == PaymentMethod.razorpay && !_onlinePayments) method = PaymentMethod.cod;
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('checkout.title'))),
       body: SafeArea(
@@ -61,24 +69,26 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
-                  _PaymentTile(
-                    icon: Icons.qr_code_rounded,
-                    title: context.tr('checkout.payment.upi'),
-                    selected: method == PaymentMethod.razorpay && _gatewayTile == 'upi',
-                    onTap: () => _pickGateway('upi'),
-                  ),
-                  _PaymentTile(
-                    icon: Icons.credit_card_rounded,
-                    title: context.tr('checkout.payment.card'),
-                    selected: method == PaymentMethod.razorpay && _gatewayTile == 'card',
-                    onTap: () => _pickGateway('card'),
-                  ),
-                  _PaymentTile(
-                    icon: Icons.account_balance_rounded,
-                    title: context.tr('checkout.payment.netbanking'),
-                    selected: method == PaymentMethod.razorpay && _gatewayTile == 'netbanking',
-                    onTap: () => _pickGateway('netbanking'),
-                  ),
+                  if (_onlinePayments) ...[
+                    _PaymentTile(
+                      icon: Icons.qr_code_rounded,
+                      title: context.tr('checkout.payment.upi'),
+                      selected: method == PaymentMethod.razorpay && _gatewayTile == 'upi',
+                      onTap: () => _pickGateway('upi'),
+                    ),
+                    _PaymentTile(
+                      icon: Icons.credit_card_rounded,
+                      title: context.tr('checkout.payment.card'),
+                      selected: method == PaymentMethod.razorpay && _gatewayTile == 'card',
+                      onTap: () => _pickGateway('card'),
+                    ),
+                    _PaymentTile(
+                      icon: Icons.account_balance_rounded,
+                      title: context.tr('checkout.payment.netbanking'),
+                      selected: method == PaymentMethod.razorpay && _gatewayTile == 'netbanking',
+                      onTap: () => _pickGateway('netbanking'),
+                    ),
+                  ],
                   _PaymentTile(
                     icon: Icons.account_balance_wallet_rounded,
                     title: context.tr('checkout.payment.wallet'),
