@@ -13,12 +13,20 @@ import { CustomersPage } from './pages/customers';
 import { ReviewsPage } from './pages/reviews';
 import { SellerInsightsPage } from './pages/seller-insights';
 import { SellerPayoutsPage } from './pages/seller-payouts';
+import { ProductFormPage } from './components/product-form';
 import { ShipmentsPage } from './pages/shipments';
 import { ReportsPage } from './pages/reports';
 import { CouriersPage } from './pages/couriers';
 import { OrderTable, isNtsaOwnOrder, orderSellers } from './pages/shared';
 import './style.css';
 
+// Adding or editing a product opens the full-page form, not a pop-up.
+const PRODUCT_PAGES = ['Products', 'Wholesale products'];
+// Uploads a photo or video for the product form and hands back its URL.
+const uploadTo = base => async (kind, file) => {
+  const form = new FormData(); form.append(kind === 'video' ? 'video' : 'image', file);
+  return (await api(`${base}/${kind === 'video' ? 'videos' : 'images'}`, { method: 'POST', body: form })).url;
+};
 // The refurbished/used grades a shopper can be offered, cheapest intent first.
 const GRADES = ['Fair', 'Good', 'Superb'];
 // The invoice's item columns before the admin changes anything -- mirrors the
@@ -491,7 +499,11 @@ function App() {
       </main>
     </div>
     {toast && <div role="status" className="toast"><Check size={18}/>{toast}</div>}
-    {modal && <Modal title={({ Products: modal.data ? 'Edit product' : 'New product', 'Wholesale products': modal.data ? 'Edit wholesale product' : 'New wholesale product', Categories: modal.data ? 'Edit category' : 'New category', Vendors: modal.data ? 'Edit partner' : 'New wholesale partner', Sellers: `Edit ${modal.data?.shopName}`, SellerNew: 'Add a seller', Banners: modal.data ? 'Edit banner' : 'New banner', Coupons: modal.data ? 'Edit coupon' : 'New coupon', Order: 'Order details', Delete: 'Remove record', Reset: 'Reset vendor password', SellerReset: `Reset password · ${modal.data?.shopName}`, SellerDevices: `Devices · ${modal.data?.shopName}`, Messages: `Messages · ${modal.data?.name}`, Checkout: 'Place wholesale order', Pack: `Order #${modal.data?.id?.slice(0, 10).toUpperCase()}`, Staff: 'New staff login', StaffEdit: 'Edit staff login', StaffReset: 'Reset staff password', Application: modal.data?.shopName, Approve: `Approve ${modal.data?.shopName}`, Reject: `Reject ${modal.data?.shopName}`, Penalty: `Penalty · ${modal.data?.shopName}`, AdminReview: 'Add a review', ReportProduct: `Report to support · ${modal.data?.name}`, LateOrders: `Late orders (${lateOrders?.count ?? 0})` })[modal.type]} wide={modal.type === 'LateOrders'} close={() => !busy && setModal(null)}>
+    {modal && PRODUCT_PAGES.includes(modal.type) && <ProductFormPage mode="admin" data={modal.data} categories={categories} busy={busy} error={error}
+      defaultAudience={modal.type === 'Wholesale products' ? 'WHOLESALE' : 'RETAIL'} suggestCategory={suggestCategory} upload={uploadTo('/admin')}
+      onCancel={() => { setModal(null); setError(''); }}
+      onSubmit={body => action(async () => { await api(`/admin/products${modal.data ? `/${modal.data.id}` : ''}`, { method: modal.data ? 'PUT' : 'POST', body }); setModal(null); }, modal.data ? 'Product updated' : 'Product added')}/>}
+    {modal && !PRODUCT_PAGES.includes(modal.type) && <Modal title={({ Products: modal.data ? 'Edit product' : 'New product', 'Wholesale products': modal.data ? 'Edit wholesale product' : 'New wholesale product', Categories: modal.data ? 'Edit category' : 'New category', Vendors: modal.data ? 'Edit partner' : 'New wholesale partner', Sellers: `Edit ${modal.data?.shopName}`, SellerNew: 'Add a seller', Banners: modal.data ? 'Edit banner' : 'New banner', Coupons: modal.data ? 'Edit coupon' : 'New coupon', Order: 'Order details', Delete: 'Remove record', Reset: 'Reset vendor password', SellerReset: `Reset password · ${modal.data?.shopName}`, SellerDevices: `Devices · ${modal.data?.shopName}`, Messages: `Messages · ${modal.data?.name}`, Checkout: 'Place wholesale order', Pack: `Order #${modal.data?.id?.slice(0, 10).toUpperCase()}`, Staff: 'New staff login', StaffEdit: 'Edit staff login', StaffReset: 'Reset staff password', Application: modal.data?.shopName, Approve: `Approve ${modal.data?.shopName}`, Reject: `Reject ${modal.data?.shopName}`, Penalty: `Penalty · ${modal.data?.shopName}`, AdminReview: 'Add a review', ReportProduct: `Report to support · ${modal.data?.name}`, LateOrders: `Late orders (${lateOrders?.count ?? 0})` })[modal.type]} wide={modal.type === 'LateOrders'} close={() => !busy && setModal(null)}>
       {error && <div role="alert" className="alert">{error}</div>}
       {['Products', 'Wholesale products', 'Categories', 'Vendors', 'Sellers', 'Banners', 'Coupons'].includes(modal.type) && <Editor type={modal.type} data={modal.data} categories={categories} busy={busy} onVerify={['Vendors', 'Sellers'].includes(modal.type) && modal.data ? ((kind, done) => action(async () => {
         const r = await api(`/admin/${modal.type === 'Vendors' ? 'vendors' : 'sellers'}/${modal.data.id}/${kind === 'GST' ? 'verify-gst' : 'verify-aadhaar'}`, { method: 'POST' });

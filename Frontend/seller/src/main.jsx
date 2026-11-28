@@ -4,6 +4,7 @@ import { LayoutDashboard, Package, ShoppingBag, LogOut, Plus, ArrowUpRight, Chev
 import { api, money, paise, suggestCategory, deviceToken, rememberDevice } from './api';
 import { Button, Field, PasswordField, Badge, Empty, Modal, Stat, ProductImage, CONDITION_LABEL } from './ui';
 import { SellerEarningsPage } from './earnings';
+import { ProductFormPage } from './components/product-form';
 import './style.css';
 
 // The refurbished/used grades a shopper can be offered, cheapest intent first.
@@ -299,13 +300,10 @@ function App() {
       </main>
     </div>
     {toast && <div role="status" className="toast"><Check size={18}/>{toast}</div>}
-    {modal && <Modal title={modal.data ? 'Edit product' : 'New product'} close={() => !busy && setModal(null)}>
-      {error && <div role="alert" className="alert">{error}</div>}
-      <ProductEditor data={modal.data} categories={categories} busy={busy} onSubmit={body => action(
-        () => api(`/seller/products${modal.data ? `/${modal.data.id}` : ''}`, { method: modal.data ? 'PUT' : 'POST', body }),
-        modal.data ? 'Product updated' : 'Product added',
-      )}/>
-    </Modal>}
+    {modal && <ProductFormPage mode="seller" data={modal.data} categories={categories} busy={busy} error={error} suggestCategory={suggestCategory}
+      upload={async (kind, file) => { const form = new FormData(); form.append(kind === 'video' ? 'video' : 'image', file); return (await api(`/seller/${kind === 'video' ? 'videos' : 'images'}`, { method: 'POST', body: form })).url; }}
+      onCancel={() => { setModal(null); setError(''); }}
+      onSubmit={body => action(() => api(`/seller/products${modal.data ? `/${modal.data.id}` : ''}`, { method: modal.data ? 'PUT' : 'POST', body }), modal.data ? 'Product updated' : 'Product added')}/>}
     {cancelOrderId && <Modal title="Cancel this order?" close={() => !busy && setCancelOrderId(null)}>
       {error && <div role="alert" className="alert">{error}</div>}
       <p className="muted">Only works when every line in this order is your own stock. Stock will be put back.</p>
@@ -646,184 +644,6 @@ function Login({ onLogin }) {
       </>}
     </div></section>
   </div>;
-}
-
-/// The seller's product form. Deliberately smaller than the admin's: no
-/// wholesale price, no "deal of the day", no choosing who sees it.
-function ProductEditor({ data, categories, busy, onSubmit }) {
-  const [images, setImages] = useState(data?.images?.join('\n') || ''), [uploading, setUploading] = useState(false), [error, setError] = useState('');
-  const [videos, setVideos] = useState(data?.videos || []), [uploadingVideo, setUploadingVideo] = useState(false);
-  const [categoryId, setCategoryId] = useState(data?.categoryId || '');
-  const [showCondition, setShowCondition] = useState(!!data?.condition && data.condition !== 'NEW');
-  const [condition, setCondition] = useState(data?.condition || 'NEW');
-  // Refurbished/used grades are their own axis, priced like colours (an extra
-  // over the base), so a product can have a capacity option, a colour AND a
-  // condition grade all at once -- picking "Refurbished" no longer wipes out
-  // the other options.
-  const gradeMode = showCondition && condition !== 'NEW';
-  const [grades, setGrades] = useState(data?.conditionGrades?.join(', ') || '');
-  const gradeList = grades.split(',').map(x => x.trim()).filter(Boolean);
-  const [gradeExtras, setGradeExtras] = useState(() => Object.fromEntries(Object.entries(data?.conditionGradeExtraPaise || {}).map(([k, v]) => [k, v / 100])));
-  const setGradeExtra = (g, value) => setGradeExtras(p => ({ ...p, [g]: value }));
-  const toggleGrade = g => setGrades(prev => {
-    const picked = prev.split(',').map(x => x.trim()).filter(Boolean);
-    const next = picked.includes(g) ? picked.filter(x => x !== g) : [...picked, g];
-    return GRADES.filter(x => next.includes(x)).join(', ');
-  });
-  const allowsUsedStock = !!categories.find(c => c.id === categoryId)?.allowsUsedStock;
-  const category = categories.find(c => c.id === categoryId);
-  // A free, offline nudge from the product's own name/description, so a
-  // shop doesn't end up filing a phone under Books. Only a suggestion --
-  // shown while it disagrees with whatever category is actually picked.
-  const [suggestion, setSuggestion] = useState(null);
-  const checkSuggestion = form => setSuggestion(suggestCategory(`${form.name?.value || ''} ${form.description?.value || ''}`, categories));
-  const [sizes, setSizes] = useState(data?.sizes?.join(', ') || '');
-  const sizeList = sizes.split(',').map(x => x.trim()).filter(Boolean);
-  const [sizePrices, setSizePrices] = useState(() => Object.fromEntries(Object.entries(data?.sizePrices || {}).map(([k, v]) => [k, { retail: v.pricePaise / 100, mrp: v.mrpPaise ? v.mrpPaise / 100 : '' }])));
-  const setSizePrice = (size, key, value) => setSizePrices(p => ({ ...p, [size]: { ...p[size], [key]: value } }));
-  const [colors, setColors] = useState(data?.colors?.join(', ') || '');
-  const colorList = colors.split(',').map(x => x.trim()).filter(Boolean);
-  const [colorExtras, setColorExtras] = useState(() => Object.fromEntries(Object.entries(data?.colorExtraPaise || {}).map(([k, v]) => [k, v / 100])));
-  const setColorExtra = (color, value) => setColorExtras(p => ({ ...p, [color]: value }));
-  const [colorImageMap, setColorImageMap] = useState(() => ({ ...(data?.colorImages || {}) }));
-  const [uploadingColor, setUploadingColor] = useState(null);
-  const uploadColorImage = async (color, file) => {
-    setUploadingColor(color);
-    try {
-      const form = new FormData(); form.append('image', file);
-      const r = await api('/seller/images', { method: 'POST', body: form });
-      setColorImageMap(m => ({ ...m, [color]: r.url }));
-    } catch (err) { setError(err.message); } finally { setUploadingColor(null); }
-  };
-  const applyExtra = (form, size, extra) => {
-    const add = Number(extra);
-    if (!Number.isFinite(add)) return;
-    const retail = Number(form.retail?.value), mrp = Number(form.mrp?.value);
-    if (!Number.isFinite(retail)) { setError('Fill in the price above first'); return; }
-    setSizePrices(p => ({ ...p, [size]: { retail: (retail + add).toFixed(2), mrp: mrp > 0 ? (mrp + add).toFixed(2) : '' } }));
-  };
-
-  // The per-option / per-grade price grid. Shown in the options block for a
-  // normal product, or right under the grade tick-boxes for a graded one.
-  const priceTable = sizeList.length > 0 ? <Field label="Price per option — a bigger option should cost more. Type what it costs extra and the price fills in.">
-    <div className="attribute-rows">
-      {sizeList.map(s => <div className="option-price-row" key={s}>
-        <strong>{s}</strong>
-        <input type="number" step="0.01" placeholder="+ Extra ₹" aria-label={`${s} extra over the base price`} onChange={e => applyExtra(e.target.form, s, e.target.value)}/>
-        <input type="number" min="0.01" step="0.01" placeholder="Price ₹" aria-label={`${s} price`} value={sizePrices[s]?.retail ?? ''} onChange={e => setSizePrice(s, 'retail', e.target.value)}/>
-        <input type="number" min="0.01" step="0.01" placeholder="MRP ₹ (optional)" aria-label={`${s} MRP`} value={sizePrices[s]?.mrp ?? ''} onChange={e => setSizePrice(s, 'mrp', e.target.value)}/>
-      </div>)}
-    </div>
-    {sizeList.some(s => String(sizePrices[s]?.retail ?? '').trim()) && sizeList.some(s => !String(sizePrices[s]?.retail ?? '').trim())
-      ? <small className="danger-text">Price every option, or clear them all — a half-filled list is refused.</small>
-      : sizeList.every(s => !String(sizePrices[s]?.retail ?? '').trim())
-        ? <small>Every option costs the same right now. Is the bigger one really the same price?</small>
-        : null}
-  </Field> : null;
-  return <form className="editor" onSubmit={e => {
-    e.preventDefault(); setError('');
-    const f = Object.fromEntries(new FormData(e.target));
-    try {
-      const optionPrices = Object.fromEntries(sizeList.filter(s => String(sizePrices[s]?.retail ?? '').trim()).map(s => {
-        const o = sizePrices[s];
-        // A seller sets one price; NTSA's wholesale rate is not theirs to set.
-        return [s, { pricePaise: paise(o.retail), wholesalePaise: paise(o.retail), mrpPaise: String(o.mrp ?? '').trim() ? paise(o.mrp) : null }];
-      }));
-      const colorExtraPaise = Object.fromEntries(colorList.filter(c => Number(colorExtras[c]) > 0).map(c => [c, paise(colorExtras[c])]));
-      const colorImagesOut = Object.fromEntries(colorList.filter(c => colorImageMap[c]).map(c => [c, colorImageMap[c]]));
-      onSubmit({
-        name: f.name, description: f.description, sku: f.sku?.trim() || null,
-        pricePaise: paise(f.retail), wholesalePaise: paise(f.retail),
-        mrpPaise: f.mrp ? paise(f.mrp) : null, marketPricePaise: f.market ? paise(f.market) : null,
-        stock: Number(f.stock), categoryId: f.categoryId,
-        images: images.split('\n').map(x => x.trim()).filter(Boolean), videos,
-        colors: colorList,
-        sizes: sizeList, sizeLabel: f.sizeLabel?.trim() || 'Size',
-        sizePrices: Object.keys(optionPrices).length ? optionPrices : null,
-        colorExtraPaise: Object.keys(colorExtraPaise).length ? colorExtraPaise : null,
-        colorImages: Object.keys(colorImagesOut).length ? colorImagesOut : null,
-        conditionGrades: gradeMode ? gradeList : [],
-        conditionGradeExtraPaise: gradeMode ? (() => { const m = Object.fromEntries(gradeList.filter(g => Number(gradeExtras[g]) > 0).map(g => [g, paise(gradeExtras[g])])); return Object.keys(m).length ? m : null; })() : null,
-        attributes: [], audience: 'RETAIL',
-        condition, conditionNote: f.conditionNote?.trim() || null,
-      });
-    } catch (err) { setError(err.message); }
-  }}>
-    <Field label="Product name" name="name" defaultValue={data?.name} required maxLength={100} onChange={e => checkSuggestion(e.target.form)}/>
-    <Field label="Description"><textarea name="description" defaultValue={data?.description} required maxLength={5000} placeholder="What it is, what it's made of, what's in the box…" onChange={e => checkSuggestion(e.target.form)}/></Field>
-    <Field label="SKU — your own stock code, optional" name="sku" defaultValue={data?.sku || ''} maxLength={60} placeholder="e.g. SHARMA-001"/>
-    <div className="form-grid">
-      <Field label="Selling price (₹)" name="retail" type="number" min="0.01" step="0.01" defaultValue={data ? data.pricePaise / 100 : ''} required/>
-      <Field label="MRP (₹) — optional, shows a strikethrough discount" name="mrp" type="number" min="0.01" step="0.01" defaultValue={data?.mrpPaise ? data.mrpPaise / 100 : ''}/>
-      <Field label="Market price (₹) — optional, what it sells for elsewhere" name="market" type="number" min="0.01" step="0.01" defaultValue={data?.marketPricePaise ? data.marketPricePaise / 100 : ''}/>
-    </div>
-    <div className="form-grid">
-      <Field label="Stock quantity" name="stock" type="number" min="0" step="1" defaultValue={data?.stock ?? 0} required/>
-      <Field label="Category">
-        <select name="categoryId" value={categoryId} onChange={e => setCategoryId(e.target.value)} required>
-          <option value="" disabled>Select a category</option>
-          {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </Field>
-    </div>
-    {suggestion && suggestion.id !== categoryId && <p className="muted" style={{ marginTop: -10 }}>This sounds like it belongs in <strong>{suggestion.name}</strong>. <button type="button" className="text-button" style={{ display: 'inline', padding: 0 }} onClick={() => { setCategoryId(suggestion.id); setSuggestion(null); }}>Use this category</button></p>}
-    {category && <p className="muted">Anything in {category.name} can be returned within {category.refundWindowHours} hours. NTSA sets that per category.</p>}
-    <div className="form-grid">
-      <Field label="Colours — comma separated, optional" name="colors" value={colors} onChange={e => setColors(e.target.value)} placeholder="Black, White, Blue"/>
-      <Field label="Options (sizes, storage…) — comma separated, optional" name="sizes" value={sizes} onChange={e => setSizes(e.target.value)} placeholder="6, 7, 8  or  128GB, 256GB"/>
-    </div>
-    {colorList.length > 0 && <Field label="Colour price difference — optional. What a colour costs on top of the price above; leave blank when it costs the same.">
-      <div className="attribute-rows">
-        {colorList.map(c => <div className="option-price-row" key={c}>
-          <strong>{c}</strong>
-          <input type="number" min="0" step="0.01" placeholder="+ Extra ₹" aria-label={`${c} extra over the base price`} value={colorExtras[c] ?? ''} onChange={e => setColorExtra(c, e.target.value)}/>
-        </div>)}
-      </div>
-    </Field>}
-    {colorList.length > 0 && <Field label="Colour photos — optional. Shown to the shopper when they pick that colour.">
-      <div className="attribute-rows">
-        {colorList.map(c => <div className="color-image-row" key={c}>
-          <strong>{c}</strong>
-          {colorImageMap[c] ? <img className="product-image" src={colorImageMap[c]} alt={`${c} sample`}/> : <div className="product-image placeholder"><Image size={16}/></div>}
-          <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={`Upload a ${c} photo`} disabled={uploadingColor === c} onChange={e => { if (e.target.files[0]) uploadColorImage(c, e.target.files[0]); }}/>
-          {colorImageMap[c] && <button type="button" className="icon-button" aria-label={`Remove ${c} photo`} onClick={() => setColorImageMap(m => { const n = { ...m }; delete n[c]; return n; })}><X size={16}/></button>}
-        </div>)}
-      </div>
-    </Field>}
-    {sizeList.length > 0 && <>
-      <Field label="Option name shown to shoppers" name="sizeLabel" defaultValue={data?.sizeLabel || 'Size'} maxLength={30} placeholder="Size, Storage, Weight…" required/>
-      {priceTable}
-    </>}
-    <Field label="Image URLs — one per line, up to 5"><textarea value={images} onChange={e => setImages(e.target.value)} placeholder="https://…"/></Field>
-    <Field label={uploading ? 'Uploading…' : 'Or upload a photo (max 5 MB) — the NTSA logo is stamped on automatically'} type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={async e => {
-      if (!e.target.files[0]) return;
-      setUploading(true);
-      try {
-        if (images.split('\n').filter(Boolean).length >= 5) throw new Error('Maximum five images');
-        const form = new FormData(); form.append('image', e.target.files[0]);
-        const r = await api('/seller/images', { method: 'POST', body: form });
-        setImages(v => [v, r.url].filter(Boolean).join('\n'));
-      } catch (err) { setError(err.message); } finally { setUploading(false); }
-    }}/>
-    <Field label={uploadingVideo ? 'Uploading…' : 'Product videos — up to 3 short clips (3-5s each, max 25 MB)'}>
-      {videos.length > 0 && <div className="video-list">{videos.map((url, i) => <div key={i} className="video-chip"><video src={url} muted playsInline preload="metadata"/><button type="button" className="icon-button danger-text" aria-label="Remove video" onClick={() => setVideos(vs => vs.filter((_, idx) => idx !== i))}><X size={14}/></button></div>)}</div>}
-      {videos.length < 3 && <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={uploadingVideo} onChange={async e => { if (!e.target.files[0]) return; setUploadingVideo(true); setError(''); try { const form = new FormData(); form.append('video', e.target.files[0]); const r = await api('/seller/videos', { method: 'POST', body: form }); setVideos(vs => [...vs, r.url]); } catch (err) { setError(err.message); } finally { setUploadingVideo(false); e.target.value = ''; } }}/>}
-    </Field>
-    {!allowsUsedStock && !showCondition ? null : !showCondition
-      ? <button type="button" className="button secondary" onClick={() => setShowCondition(true)}>Not brand-new stock? (refurbished / open box)</button>
-      : <>
-        <Field label="Condition"><select name="condition" value={condition} onChange={e => setCondition(e.target.value)}><option value="NEW">New</option><option value="REFURBISHED">Refurbished</option><option value="OPEN_BOX">Open box — unused, box opened</option><option value="USED">Used</option></select></Field>
-        {gradeMode && <><Field label="Condition grades — tick the ones you're selling. The shopper picks one; Fair is the base price, better grades cost extra.">
-          <div className="grade-picker">{GRADES.map(g => <label key={g} className="grade-chip"><input type="checkbox" checked={gradeList.includes(g)} onChange={() => toggleGrade(g)}/>{g}</label>)}</div>
-        </Field>
-        {gradeList.length > 0 && <Field label="Grade price difference — what each grade costs on top of the base price. Leave the cheapest (usually Fair) blank.">
-          <div className="attribute-rows">{gradeList.map(g => <div className="option-price-row" key={g}><strong>{g}</strong><input type="number" min="0" step="0.01" placeholder="+ Extra ₹" aria-label={`${g} extra over the base price`} value={gradeExtras[g] ?? ''} onChange={e => setGradeExtra(g, e.target.value)}/></div>)}</div>
-        </Field>}</>}
-        <Field label="Condition note — shown to the shopper (optional)" name="conditionNote" defaultValue={data?.conditionNote || ''} maxLength={200} placeholder="e.g. Box opened for testing, product unused"/>
-      </>}
-    {error && <div role="alert" className="alert">{error}</div>}
-    <Button disabled={busy || uploading}>{busy ? 'Saving…' : data ? 'Save changes' : 'Add product'}</Button>
-  </form>;
 }
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);

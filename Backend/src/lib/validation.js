@@ -10,7 +10,8 @@ export const addressSchema = z.object({ name: text, phone: z.string().regex(/^\+
 // at the local dev upload server (services/storage.js) before Cloudinary is
 // configured; production always requires HTTPS.
 export const imageUrlSchema = z.string().url().refine(v => v.startsWith('https://') || (config.DEMO_MODE && v.startsWith('http://')), 'Image URL must use HTTPS');
-const optionList = z.array(z.string().trim().min(1).max(30)).max(10).default([]);
+// Up to 20 so a full shoe-size run (or every colour a kurta comes in) fits.
+const optionList = z.array(z.string().trim().min(1).max(30)).max(20).default([]);
 export const productSchema = z.object({ name: text, description: z.string().trim().min(1).max(5000), pricePaise: money, wholesalePaise: money,
   // Optional fields also accept null so an edit can clear them (undefined
   // would leave the stored value unchanged).
