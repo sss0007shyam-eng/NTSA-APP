@@ -6,7 +6,7 @@ import { randomInt, timingSafeEqual } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { db, atomic } from './db.js';
 import { config } from './config.js';
-import { z, productSchema, addressSchema, vendorCreateSchema, vendorUpdateSchema, vendorPasswordSchema, vendorMessageSchema, bannerSchema, reviewSchema, adminReviewSchema, couponSchema, staffCreateSchema, staffUpdateSchema, sellerApplicationSchema, sellerApproveSchema, sellerUpdateSchema, sellerDeviceLoginSchema, sellerOtpSchema, blockedPincodeSchema, deliveryRuleSchema, courierPartnerSchema, courierPartnerUpdateSchema, settingsSchema, invoiceExtrasSchema, panelPagesSchema, blockedAreaSchema, shopQuerySchema, gstNumberSchema, verificationKindSchema } from './lib/validation.js';
+import { z, productSchema, addressSchema, vendorCreateSchema, vendorUpdateSchema, vendorPasswordSchema, vendorMessageSchema, bannerSchema, reviewSchema, adminReviewSchema, couponSchema, staffCreateSchema, staffUpdateSchema, sellerApplicationSchema, sellerApproveSchema, sellerUpdateSchema, sellerCreateSchema, sellerPayoutSchema, payoutTermsSchema, productPayoutTermsSchema, payoutMarkSchema, sellerDeviceLoginSchema, sellerOtpSchema, blockedPincodeSchema, deliveryRuleSchema, courierPartnerSchema, courierPartnerUpdateSchema, settingsSchema, invoiceExtrasSchema, panelPagesSchema, blockedAreaSchema, shopQuerySchema, gstNumberSchema, verificationKindSchema } from './lib/validation.js';
 import { requireThat, holidayGraceCutoff, HttpError, moneyReturned, refundAccepted } from './lib/rules.js';
 import { rankByImage, visualSearchEnabled } from './services/visualSearch.js';
 import { interpretQuery, searchTerms, describeQuery, pickResults } from './lib/shopQuery.js';
@@ -17,7 +17,8 @@ import { knownDevice, registerDevice, startOtpChallenge, completeOtpChallenge, d
 import { recordShipmentEvent, normalizeStatus } from './services/shipping.js';
 import { trackingLinkFor, matchCourier, courierPartnerJoin } from './lib/courier.js';
 import { uploadImage, uploadAttachment } from './services/storage.js';
-import { gateway, validSignature } from './services/payments.js';
+import { gateway, validSignature, routeConfigured, transferToSeller } from './services/payments.js';
+import { DEFAULT_TERMS, resolveTerms, breakdown, linePayout, payoutState } from './lib/payout.js';
 import { checkout, ownedOrder, publicOrder, orderInclude, ownerWhere, changeStatus, cancelOrder, CANCELLABLE_BY_BUYER, deliveryCode, deliver, requestRefund, reviewRefund, payoutRefund, assertDeliverable } from './services/orders.js';
 import { streamInvoice, invoiceNumberFor } from './services/invoice.js';
 import { verifyGstin, verifyAadhaar, gstProviderConfigured, aadhaarProviderConfigured } from './services/verification.js';
@@ -131,7 +132,8 @@ const onSaleSellerOr = () => [{ sellerId: null }, { seller: { onHoliday: false }
 // variant prices, and its review aggregate. Shared by the product list and
 // photo search so both return the same shape.
 const discountOf = p => p.mrpPaise && p.mrpPaise > p.pricePaise ? Math.round((1 - p.pricePaise / p.mrpPaise) * 100) : 0;
-const storefrontRow = ({ wholesalePaise, reviews, ...p }) => ({ ...p, sizePrices: publicSizePrices(p.sizePrices), rating: reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : null, reviewCount: reviews.length, discountPercent: discountOf(p) });
+// payoutTerms is the seller's commission/charges: never shown to shoppers.
+const storefrontRow = ({ wholesalePaise, payoutTerms, reviews, ...p }) => ({ ...p, sizePrices: publicSizePrices(p.sizePrices), rating: reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : null, reviewCount: reviews.length, discountPercent: discountOf(p) });
 router.get('/products', async (req, res) => {
   const q = z.object({
     categoryId: z.string().optional(), search: z.string().max(100).optional(), deal: z.enum(['true', 'false']).optional(),
@@ -222,7 +224,7 @@ router.post('/products/assist', assistLimiter, async (req, res) => {
 });
 router.get('/products/:id', async (req, res) => {
   const p = await db.product.findFirst({ where: { id: req.params.id, active: true, audience: { in: ['RETAIL', 'BOTH'] }, OR: onSaleSellerOr() }, include: { category: true, reviews: { select: { rating: true, comment: true, images: true, createdAt: true, authorName: true, user: { select: { name: true } } }, take: 100, orderBy: { createdAt: 'desc' } } } });
-  requireThat(p, 404, 'Product not found'); const { wholesalePaise, ...safe } = p;
+  requireThat(p, 404, 'Product not found'); const { wholesalePaise, payoutTerms, ...safe } = p;
   // A review shows the customer's name, or the name the admin gave a seeded one.
   safe.reviews = safe.reviews.map(({ user, authorName, ...r }) => ({ ...r, authorName: user?.name || authorName || 'Customer' }));
   res.json({ ...safe, sizePrices: publicSizePrices(safe.sizePrices) });
@@ -500,7 +502,8 @@ router.delete('/notifications/:id', panel, async (req, res) => {
 router.post('/panel/images', panel, multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('image'), async (req, res) => res.status(201).json(await uploadImage(req.file)));
 
 // Packing team: what to pack, and marking it packed.
-const packingInclude = { items: { include: { seller: { select: { shopName: true } } } } };
+// The packing team packs; what the seller is paid for a line is not theirs to see.
+const packingInclude = { items: { omit: { payout: true, sellerPayoutPaise: true, paidOutAt: true, paidOutRef: true, paidOutVia: true }, include: { seller: { select: { shopName: true } } } } };
 router.get('/packing/orders', packing, async (req, res) => {
   const { status = 'PLACED' } = z.object({ status: z.enum(['PLACED', 'PACKED', 'CANCELLED']).optional() }).parse(req.query);
   const orders = await db.order.findMany({ where: { status }, include: { ...packingInclude, user: { select: { name: true, phone: true } }, vendor: { select: { name: true, phone: true } } }, orderBy: { createdAt: 'asc' }, take: 200 });
@@ -535,7 +538,7 @@ router.get('/sales/applications', sales, async (req, res) => res.json(await db.s
   include: { seller: { select: { username: true } } }, orderBy: { createdAt: 'desc' }, take: 200,
 })));
 
-router.get('/vendor/products', roles('VENDOR'), async (req, res) => res.json(await db.product.findMany({ where: { active: true, audience: { in: ['WHOLESALE', 'BOTH'] } }, include: { category: true }, orderBy: { name: 'asc' }, take: 200 })));
+router.get('/vendor/products', roles('VENDOR'), async (req, res) => res.json((await db.product.findMany({ where: { active: true, audience: { in: ['WHOLESALE', 'BOTH'] } }, include: { category: true }, orderBy: { name: 'asc' }, take: 200 })).map(({ payoutTerms, ...p }) => p)));
 // The wholesale portal's "message admin" thread -- a vendor only ever sees
 // their own messages; the admin side (below) can see and reply to any vendor's.
 router.get('/vendor/messages', roles('VENDOR'), async (req, res) => res.json(await db.vendorMessage.findMany({ where: { vendorId: req.actor.id }, orderBy: { createdAt: 'asc' } })));
@@ -1453,6 +1456,153 @@ router.delete('/admin/sellers/:id/penalties/:penaltyId', async (req, res) => {
   ]);
   res.json({ penaltyPaise: updated.penaltyPaise });
 });
+// The admin signing a shop up directly -- no sales-team application first.
+router.post('/admin/sellers', async (req, res) => {
+  const { password, ...data } = sellerCreateSchema.parse(req.body);
+  const taken = await db.seller.findUnique({ where: { username: data.username } });
+  requireThat(!taken, 409, 'That seller ID is already taken');
+  const created = await db.seller.create({ data: { ...data, email: data.email || null, gstNumber: data.gstNumber || null, aadharNumber: data.aadharNumber || null, passwordHash: await bcrypt.hash(password, 12) } });
+  const { passwordHash, sessionVersion, ...safe } = created;
+  res.status(201).json(safe);
+});
+// ---------- Seller payouts ----------
+// What each seller is paid for what they sell, every deduction on the way
+// (lib/payout.js), and paying them -- by hand with a bank/UPI reference, or
+// through Razorpay Route once it is switched on (services/payments.js).
+const payoutItemInclude = { order: { select: { id: true, status: true, createdAt: true, deliveredAt: true, paymentMethod: true, paymentId: true } }, refund: { select: { status: true, kind: true } }, product: { select: { images: true } } };
+function payoutLine(item, commissionPercent, now = new Date()) {
+  const money = linePayout(item, commissionPercent);
+  return {
+    id: item.id, orderId: item.orderId, productId: item.productId, name: item.name, size: item.size, color: item.color, grade: item.grade,
+    image: item.product?.images?.[0] ?? null, quantity: item.quantity, unitPaise: item.unitPaise,
+    placedAt: item.order.createdAt, deliveredAt: item.order.deliveredAt, orderStatus: item.order.status, paymentMethod: item.order.paymentMethod,
+    returnUntil: item.refundEligible ? item.refundExpiresAt : null,
+    state: payoutState(item, item.order, now), terms: item.payout?.terms ?? null, legacy: !item.payout,
+    grossPaise: money.grossPaise, gstPaise: money.gstPaise, commissionPaise: money.commissionPaise, commissionGstPaise: money.commissionGstPaise,
+    deliveryPaise: money.deliveryPaise, fixedFeePaise: money.fixedFeePaise, tcsPaise: money.tcsPaise, tdsPaise: money.tdsPaise,
+    deductionsPaise: money.deductionsPaise, payoutPaise: money.payoutPaise,
+    paidOutAt: item.paidOutAt, paidOutRef: item.paidOutRef, paidOutVia: item.paidOutVia,
+  };
+}
+function payoutTotals(lines) {
+  const totals = { DUE: 0, PAID: 0, ON_THE_WAY: 0, RETURN_WINDOW: 0, RETURN_OPEN: 0, dueLines: 0 };
+  for (const l of lines) if (l.state in totals) totals[l.state] += l.payoutPaise;
+  totals.dueLines = lines.filter(l => l.state === 'DUE').length;
+  return totals;
+}
+// What one piece of a product pays the seller at its listed price.
+function productPayout(product, store, seller) {
+  const { terms, source } = resolveTerms(store, seller, product.payoutTerms);
+  return { id: product.id, name: product.name, images: product.images, active: product.active, pricePaise: product.pricePaise, mrpPaise: product.mrpPaise,
+    hasVariantPrices: !!(product.sizePrices && Object.keys(product.sizePrices).length) || !!(product.colorExtraPaise && Object.keys(product.colorExtraPaise).length),
+    overrides: product.payoutTerms || null, terms, source, perPiece: breakdown(product.pricePaise, 1, terms) };
+}
+const sellerPayoutFields = { id: true, shopName: true, ownerName: true, phone: true, email: true, enabled: true, gstNumber: true, commissionPercent: true, penaltyPaise: true, payoutTerms: true, bankHolder: true, bankAccount: true, bankIfsc: true, upiId: true, razorpayAccountId: true };
+async function storeTerms() { return (await db.settings.findUnique({ where: { id: 'singleton' }, select: { payoutTerms: true } }))?.payoutTerms ?? null; }
+async function sellerPayoutView(sellerId) {
+  const [seller, store] = await Promise.all([db.seller.findFirst({ where: { id: sellerId, deleted: false }, select: sellerPayoutFields }), storeTerms()]);
+  requireThat(seller, 404, 'Seller not found');
+  const [products, items] = await Promise.all([
+    db.product.findMany({ where: { sellerId }, orderBy: [{ active: 'desc' }, { createdAt: 'desc' }], select: { id: true, name: true, images: true, active: true, pricePaise: true, mrpPaise: true, sizePrices: true, colorExtraPaise: true, payoutTerms: true } }),
+    db.orderItem.findMany({ where: { sellerId }, include: payoutItemInclude, orderBy: { id: 'desc' }, take: 500 }),
+  ]);
+  const now = new Date();
+  const lines = items.map(i => payoutLine(i, seller.commissionPercent, now));
+  return { seller, store: { terms: store, resolved: resolveTerms(store, null, null).terms }, sellerTerms: resolveTerms(store, seller, null), products: products.map(p => productPayout(p, store, seller)), lines, totals: payoutTotals(lines), routeEnabled: routeConfigured() };
+}
+router.get('/admin/payouts', async (req, res) => {
+  const [sellers, store, items] = await Promise.all([
+    db.seller.findMany({ where: { deleted: false }, select: { ...sellerPayoutFields, _count: { select: { products: { where: { active: true } } } } }, orderBy: { shopName: 'asc' } }),
+    storeTerms(),
+    db.orderItem.findMany({ where: { sellerId: { not: null } }, include: { order: payoutItemInclude.order, refund: payoutItemInclude.refund } }),
+  ]);
+  const now = new Date();
+  res.json({
+    defaults: DEFAULT_TERMS, store, resolved: resolveTerms(store, null, null).terms, routeEnabled: routeConfigured(),
+    sellers: sellers.map(({ _count, bankAccount, ...s }) => {
+      const lines = items.filter(i => i.sellerId === s.id).map(i => payoutLine(i, s.commissionPercent, now));
+      return { ...s, products: _count.products, hasBank: !!((bankAccount && s.bankIfsc) || s.upiId), totals: payoutTotals(lines) };
+    }),
+  });
+});
+router.put('/admin/payouts/terms', async (req, res) => {
+  const terms = payoutTermsSchema.parse(req.body);
+  const saved = await db.settings.upsert({ where: { id: 'singleton' }, update: { payoutTerms: terms }, create: { id: 'singleton', payoutTerms: terms } });
+  res.json(saved.payoutTerms);
+});
+router.get('/admin/payouts/sellers/:id', async (req, res) => res.json(await sellerPayoutView(req.params.id)));
+router.patch('/admin/payouts/sellers/:id', async (req, res) => {
+  const data = sellerPayoutSchema.parse(req.body);
+  const seller = await db.seller.findFirst({ where: { id: req.params.id, deleted: false } });
+  requireThat(seller, 404, 'Seller not found');
+  // An empty set of overrides is the same as none: use the store's defaults.
+  if (data.payoutTerms !== undefined) data.payoutTerms = data.payoutTerms && Object.keys(data.payoutTerms).length ? data.payoutTerms : Prisma.DbNull;
+  await db.seller.update({ where: { id: seller.id }, data });
+  res.json(await sellerPayoutView(seller.id));
+});
+// One product's own charges; an empty body (or null) goes back to the seller's.
+router.put('/admin/payouts/products/:id', async (req, res) => {
+  const terms = productPayoutTermsSchema.nullable().parse(req.body?.terms ?? null);
+  const product = await db.product.findUnique({ where: { id: req.params.id }, select: { id: true, sellerId: true } });
+  requireThat(product?.sellerId, 404, 'Seller product not found');
+  await db.product.update({ where: { id: product.id }, data: { payoutTerms: terms && Object.keys(terms).length ? terms : Prisma.DbNull } });
+  res.json(await sellerPayoutView(product.sellerId));
+});
+// The lines the admin picked that are actually payable right now.
+async function dueLines(sellerId, itemIds) {
+  const seller = await db.seller.findFirst({ where: { id: sellerId, deleted: false }, select: sellerPayoutFields });
+  requireThat(seller, 404, 'Seller not found');
+  const items = await db.orderItem.findMany({ where: { id: { in: itemIds }, sellerId }, include: payoutItemInclude });
+  const due = items.filter(i => payoutState(i, i.order) === 'DUE');
+  requireThat(due.length, 400, 'None of these are due for payment yet');
+  return { seller, due };
+}
+// Paid outside NTSA (bank transfer / UPI): record the reference against each line.
+router.post('/admin/payouts/sellers/:id/mark-paid', async (req, res) => {
+  const { itemIds, reference } = payoutMarkSchema.parse(req.body);
+  requireThat(reference, 400, 'Enter the bank/UPI reference (UTR) of the payment');
+  const { due } = await dueLines(req.params.id, itemIds);
+  // paidOutAt: null in the filter so two admins can't both pay the same line.
+  const { count } = await db.orderItem.updateMany({ where: { id: { in: due.map(i => i.id) }, paidOutAt: null }, data: { paidOutAt: new Date(), paidOutRef: reference, paidOutVia: 'MANUAL' } });
+  await notify(`SELLER:${req.params.id}`, 'PAYOUT_SENT', 'NTSA paid you', `${count} order line(s) were paid. Reference: ${reference}.`, null);
+  res.json({ paid: count, view: await sellerPayoutView(req.params.id) });
+});
+// Paid through Razorpay Route: one transfer per line, so an online order is
+// split straight off its own payment.
+router.post('/admin/payouts/sellers/:id/razorpay', async (req, res) => {
+  const { itemIds } = payoutMarkSchema.parse(req.body);
+  requireThat(routeConfigured(), 503, 'Razorpay Route is not switched on yet. Pay by bank/UPI and record the reference instead');
+  const { seller, due } = await dueLines(req.params.id, itemIds);
+  requireThat(seller.razorpayAccountId, 400, "Add this seller's Razorpay linked account ID first");
+  const now = new Date();
+  const results = [];
+  for (const item of due) {
+    const amountPaise = linePayout(item, seller.commissionPercent).payoutPaise;
+    if (amountPaise <= 0) { results.push({ id: item.id, ok: false, error: 'Nothing to pay on this line' }); continue; }
+    // Claim the line before calling Razorpay so a double click can't pay twice.
+    const claimed = await db.orderItem.updateMany({ where: { id: item.id, paidOutAt: null }, data: { paidOutAt: now, paidOutVia: 'RAZORPAY', paidOutRef: 'processing' } });
+    if (!claimed.count) continue;
+    try {
+      const transferId = await transferToSeller({ account: seller.razorpayAccountId, amountPaise, paymentId: item.order.paymentMethod === 'RAZORPAY' ? item.order.paymentId : null, notes: { orderId: item.orderId, orderItemId: item.id, seller: seller.shopName } });
+      await db.orderItem.update({ where: { id: item.id }, data: { paidOutRef: transferId || 'transfer' } });
+      results.push({ id: item.id, ok: true, transferId });
+    } catch (e) {
+      await db.orderItem.update({ where: { id: item.id }, data: { paidOutAt: null, paidOutVia: null, paidOutRef: null } });
+      results.push({ id: item.id, ok: false, error: e?.error?.description || e.message || 'Transfer failed' });
+    }
+  }
+  const paid = results.filter(r => r.ok).length;
+  if (paid) await notify(`SELLER:${seller.id}`, 'PAYOUT_SENT', 'NTSA paid you', `${paid} order line(s) were paid to your Razorpay account.`, null);
+  res.json({ paid, failed: results.filter(r => !r.ok), view: await sellerPayoutView(seller.id) });
+});
+// Undo a manual "paid" entered by mistake. Razorpay transfers can't be undone here.
+router.post('/admin/payouts/items/:id/unpay', async (req, res) => {
+  const item = await db.orderItem.findUnique({ where: { id: req.params.id } });
+  requireThat(item?.sellerId && item.paidOutAt, 404, 'Paid line not found');
+  requireThat(item.paidOutVia === 'MANUAL', 400, 'A Razorpay transfer has to be reversed from the Razorpay dashboard');
+  await db.orderItem.update({ where: { id: item.id }, data: { paidOutAt: null, paidOutRef: null, paidOutVia: null } });
+  res.json(await sellerPayoutView(item.sellerId));
+});
 router.get('/admin/refunds', async (req, res) => res.json(await db.refund.findMany({ include: { orderItem: { include: { order: true } } }, orderBy: { createdAt: 'desc' }, take: 200 })));
 router.patch('/admin/refunds/:id', async (req, res) => {
   const { status, pickupAt } = z.object({
@@ -1542,12 +1692,12 @@ router.get('/seller/orders', seller, async (req, res) => {
     where: { sellerId: req.actor.id },
     include: { order: { select: { id: true, status: true, createdAt: true, paymentMethod: true, vendorId: true, address: true, deliveryPartner: true, expectedDeliveryAt: true, deliveredAt: true, courierName: true, trackingNumber: true, trackingUrl: true, ...courierPartnerJoin,
       events: { select: { id: true, status: true, title: true, location: true, occurredAt: true }, orderBy: { occurredAt: 'asc' } },
-      tickets: { where: { status: 'OPEN', kind: { not: 'GENERAL' } }, select: { id: true, kind: true } } } }, product: { select: { images: true } } },
+      tickets: { where: { status: 'OPEN', kind: { not: 'GENERAL' } }, select: { id: true, kind: true } } } }, product: { select: { images: true } }, refund: { select: { status: true, kind: true } } },
     orderBy: { id: 'desc' }, take: 200,
   });
-  res.json(items.map(({ order, product, ...item }) => {
-    const grossPaise = item.unitPaise * item.quantity;
-    const commissionPaise = Math.round(grossPaise * commissionPercent / 100);
+  res.json(items.map(({ order, product, payout, sellerPayoutPaise, ...item }) => {
+    const money = linePayout({ ...item, payout }, commissionPercent);
+    const grossPaise = money.grossPaise, commissionPaise = money.commissionPaise;
     return { ...item, image: product.images[0] ?? null, orderId: order.id, status: order.status, placedAt: order.createdAt,
       // NTSA's courier delivers, the shop only packs: it gets the area, not the
       // customer's phone or street.
@@ -1556,7 +1706,9 @@ router.get('/seller/orders', seller, async (req, res) => {
       deliveryPartner: order.deliveryPartner || null, expectedDeliveryAt: order.expectedDeliveryAt || null, deliveredAt: order.deliveredAt || null,
       courierName: order.courierName || null, trackingNumber: order.trackingNumber || null, trackingUrl: trackingLinkFor(order),
       events: order.events, openIssues: order.tickets,
-      grossPaise, commissionPercent, commissionPaise, netPaise: grossPaise - commissionPaise };
+      grossPaise, commissionPercent: payout?.terms?.commissionPercent ?? commissionPercent, commissionPaise, netPaise: money.payoutPaise,
+      deductions: { gstPaise: money.gstPaise, commissionGstPaise: money.commissionGstPaise, deliveryPaise: money.deliveryPaise, fixedFeePaise: money.fixedFeePaise, tcsPaise: money.tcsPaise, tdsPaise: money.tdsPaise },
+      payoutState: payoutState({ ...item }, order), paidOutAt: item.paidOutAt, paidOutRef: item.paidOutRef };
   }));
 });
 // Packing one of the seller's own lines. NTSA still delivers everything --
@@ -1623,8 +1775,14 @@ async function sellerSummaryFor(sellerId, commissionPercent, penaltyPaise = 0) {
   const delivered = live.filter(i => i.order.status === 'DELIVERED');
   // A returned line's money went back to the customer, so it is not the
   // shop's to earn and NTSA takes no commission on it.
-  const deliveredGrossPaise = value(delivered.filter(i => !moneyReturned(i)));
-  const commissionPaise = Math.round(deliveredGrossPaise * commissionPercent / 100);
+  const settled = delivered.filter(i => !moneyReturned(i));
+  const deliveredGrossPaise = value(settled);
+  const sum = key => settled.reduce((t, i) => t + linePayout(i, commissionPercent)[key], 0);
+  const commissionPaise = sum('commissionPaise');
+  const gstPaise = sum('gstPaise');
+  const chargesPaise = sum('commissionGstPaise') + sum('deliveryPaise') + sum('fixedFeePaise') + sum('tcsPaise') + sum('tdsPaise');
+  const payoutPaise = sum('payoutPaise');
+  const paidOutPaise = settled.filter(i => i.paidOutAt).reduce((t, i) => t + linePayout(i, commissionPercent).payoutPaise, 0);
   // Performance signals, the same ones a real marketplace grades a seller on.
   const totalOrders = new Set(items.map(i => i.orderId)).size;
   const sellerCancelledOrders = new Set(items.filter(i => i.order.status === 'CANCELLED' && i.order.cancelledBy === 'SELLER').map(i => i.orderId)).size;
@@ -1640,7 +1798,8 @@ async function sellerSummaryFor(sellerId, commissionPercent, penaltyPaise = 0) {
     commissionPaise,
     // The settlement: what's actually payable, step by step.
     deliveredGrossPaise,
-    earnedPaise: deliveredGrossPaise - commissionPaise - penaltyPaise,
+    gstPaise, chargesPaise, paidOutPaise,
+    earnedPaise: payoutPaise - penaltyPaise,
     penaltyPaise,
     returnedPaise: value(delivered.filter(moneyReturned)),
     awaitingPaise: value(live.filter(i => i.order.status !== 'DELIVERED')),
@@ -1653,6 +1812,14 @@ async function sellerSummaryFor(sellerId, commissionPercent, penaltyPaise = 0) {
     ratingCount: ratingAgg._count,
   };
 }
+// What each of this shop's products pays out per piece, and where every
+// order line's money stands. Read-only: the admin sets the charges.
+router.get('/seller/payouts', seller, async (req, res) => {
+  const { seller: account, sellerTerms, products, lines, totals, routeEnabled } = await sellerPayoutView(req.actor.id);
+  res.json({ sellerTerms, products: products.map(({ overrides, ...p }) => p), lines, totals, routeEnabled,
+    penaltyPaise: account.penaltyPaise,
+    payTo: { bankHolder: account.bankHolder, bankAccount: account.bankAccount ? '••••' + account.bankAccount.slice(-4) : null, bankIfsc: account.bankIfsc, upiId: account.upiId, razorpay: !!account.razorpayAccountId } });
+});
 router.get('/seller/summary', seller, async (req, res) => res.json(await sellerSummaryFor(req.actor.id, req.actor.account.commissionPercent, req.actor.account.penaltyPaise)));
 // Going on holiday pushes this shop's delivery promises back by the number of
 // days taken, and -- if the seller doesn't come back within 3 days -- drops

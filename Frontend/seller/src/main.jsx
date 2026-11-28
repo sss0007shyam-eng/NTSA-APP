@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LayoutDashboard, Package, ShoppingBag, LogOut, Plus, ArrowUpRight, ChevronRight, Check, Menu, ShieldCheck, Wallet, Store, Search, BadgeCheck, Truck, Image, X, Percent, PackageCheck, BarChart3, PieChart, LifeBuoy, Settings as SettingsIcon, Eye, EyeOff, TrendingUp, Bell, AlertTriangle, Smartphone, Laptop, RotateCcw } from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingBag, LogOut, Plus, ArrowUpRight, ChevronRight, Check, Menu, ShieldCheck, Wallet, Store, Search, BadgeCheck, Truck, Image, X, Percent, PackageCheck, BarChart3, PieChart, LifeBuoy, Settings as SettingsIcon, Eye, EyeOff, TrendingUp, Bell, AlertTriangle, Smartphone, Laptop, RotateCcw, IndianRupee } from 'lucide-react';
 import { api, money, paise, suggestCategory, deviceToken, rememberDevice } from './api';
 import { Button, Field, PasswordField, Badge, Empty, Modal, Stat, ProductImage, CONDITION_LABEL } from './ui';
+import { SellerEarningsPage } from './earnings';
 import './style.css';
 
 // The refurbished/used grades a shopper can be offered, cheapest intent first.
@@ -97,7 +98,7 @@ function App() {
   // yet -- NTSA's own stock never shows up here, only ever the seller's own.
   const toPack = orders.filter(o => o.status === 'PLACED' && !o.packedAt);
   // Overview is always on; the admin can hide any of the rest from the Pages screen.
-  const allNav = [['Overview', LayoutDashboard, 'overview'], ['My products', Package, 'products'], ['My orders', ShoppingBag, 'orders'], ['Returns', RotateCcw, 'returns'], ['To pack', PackageCheck, 'topack'], ['Support', LifeBuoy, 'support'], ['Settings', SettingsIcon, 'settings']];
+  const allNav = [['Overview', LayoutDashboard, 'overview'], ['My products', Package, 'products'], ['My orders', ShoppingBag, 'orders'], ['Earnings', IndianRupee, 'earnings'], ['Returns', RotateCcw, 'returns'], ['To pack', PackageCheck, 'topack'], ['Support', LifeBuoy, 'support'], ['Settings', SettingsIcon, 'settings']];
   const nav = allNav.filter(([, , key]) => key === 'overview' || !hiddenPages.includes(key));
   const unreadCount = notifs.filter(n => !n.readAt).length;
   // Jump to the order a notification is about, if it's one of this shop's lines.
@@ -200,10 +201,12 @@ function App() {
                 <div className="panel-heading"><div><h2>Settlement</h2><p>How your delivered sales become what NTSA pays you</p></div><Wallet size={20}/></div>
                 <div style={{ padding: '18px 24px' }}>
                   <div className="settle-row"><span>Delivered sales (gross)</span><strong>{money(summary?.deliveredGrossPaise)}</strong></div>
-                  <div className="settle-row"><span>NTSA commission ({summary?.commissionPercent ?? 0}%)</span><span className="danger-text">− {money(summary?.commissionPaise)}</span></div>
+                  {summary?.gstPaise > 0 && <div className="settle-row"><span>Product GST (NTSA files it)</span><span className="danger-text">− {money(summary.gstPaise)}</span></div>}
+                  <div className="settle-row"><span>NTSA commission</span><span className="danger-text">− {money(summary?.commissionPaise)}</span></div>
+                  {summary?.chargesPaise > 0 && <div className="settle-row"><span>GST on commission, delivery & fees</span><span className="danger-text">− {money(summary.chargesPaise)}</span></div>}
                   <div className="settle-row"><span>Penalties</span><span className="danger-text">− {money(summary?.penaltyPaise)}</span></div>
                   <div className="settle-row settle-total"><strong>You get paid</strong><strong>{money(summary?.earnedPaise)}</strong></div>
-                  <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>{money(summary?.awaitingPaise)} more is on the way (ordered, not yet delivered).</p>
+                  <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>{summary?.paidOutPaise ? `${money(summary.paidOutPaise)} already paid to you. ` : ''}{money(summary?.awaitingPaise)} more is on the way (ordered, not yet delivered). <button className="text-button" onClick={() => go('Earnings')}>See every charge</button></p>
                 </div>
               </section>
               <section className="panel">
@@ -270,6 +273,7 @@ function App() {
             <OrderTable orders={problemsOnly ? problemOrders : orders} full onCancel={setCancelOrderId} onOpen={setOrderView}/>
           </section>}
 
+          {page === 'Earnings' && <SellerEarningsPage/>}
           {page === 'Returns' && <SellerReturnsPage refunds={refunds} pending={pendingReturns} onRefresh={load}/>}
 
           {page === 'To pack' && <section className="panel">
@@ -579,7 +583,9 @@ function SellerOrderDetail({ order, onSupport }) {
     <CourierJourney order={order}/>
     {!(order.events?.length) && <OrderTracker order={order}/>}
     <div className="settle-row"><span>Order value</span><strong>{money(order.grossPaise ?? order.unitPaise * order.quantity)}</strong></div>
+    {order.deductions?.gstPaise > 0 && <div className="settle-row"><span>Product GST (NTSA files it)</span><strong>−{money(order.deductions.gstPaise)}</strong></div>}
     <div className="settle-row"><span>NTSA commission ({order.commissionPercent}%)</span><strong>−{money(order.commissionPaise)}</strong></div>
+    {order.deductions && (order.deductions.commissionGstPaise + order.deductions.deliveryPaise + order.deductions.fixedFeePaise + order.deductions.tcsPaise + order.deductions.tdsPaise) > 0 && <div className="settle-row"><span>GST on commission, delivery & fees</span><strong>−{money(order.deductions.commissionGstPaise + order.deductions.deliveryPaise + order.deductions.fixedFeePaise + order.deductions.tcsPaise + order.deductions.tdsPaise)}</strong></div>}
     <div className="settle-row"><span>You earn</span><strong>{money(order.netPaise)}</strong></div>
   </div>;
 }

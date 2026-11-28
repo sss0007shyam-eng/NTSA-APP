@@ -223,3 +223,24 @@
 [data-theme="dark"] .journey-src{background:#1d2740;color:#9fb0c4}
 [data-theme="dark"] .journey-add,[data-theme="dark"] .ticket-order{background:#141c30;border-color:#28344d}
 [data-theme="dark"] .support-msg.internal{background:#2b2512;border-color:#7a6528}
+/* Seller payouts */
+.payout-note{display:flex;gap:12px;align-items:flex-start;background:#fff8e7;border:1px solid #f0dcaa;color:#6d5320;border-radius:10px;padding:14px 18px;margin-bottom:20px;font-size:12px;line-height:1.6}.payout-note svg{flex-shrink:0;margin-top:2px}.payout-note code{background:#fff;border-radius:4px;padding:1px 5px;font-size:11px}
+.payout-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;padding:18px 24px 22px}
+.payout-chip{border:1px solid #e5ebef;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;background:#fafcfd}.payout-chip span{font-size:11px;color:#748b98}.payout-chip strong{font-size:18px;color:#173b4b}.payout-chip small{font-size:10px;color:#91a3ad}
+.payout-due{color:#2f7a57}.payout-ok{display:inline-flex;align-items:center;gap:4px;color:#2f7a57;font-weight:600}
+.payout-custom{display:inline-block;margin-top:3px;background:#eef4f7;color:#153d50;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:600;width:fit-content}
+.payout-head{display:flex;align-items:center;gap:18px;margin-bottom:18px;flex-wrap:wrap}.payout-head>div{flex:1;min-width:200px}.payout-head h2{margin:0;font-size:22px}.payout-head p{margin:2px 0 0}
+.payout-intro{padding:14px 24px 0;margin:0}
+.payout-actions{gap:10px;align-items:center;flex-wrap:wrap}
+.payout-state{display:inline-block;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;background:#eef2f5;color:#4f6673}.payout-state.green{background:#e3f3ea;color:#2f7a57}.payout-state.amber{background:#fff3df;color:#a56a28}.payout-state.red{background:#fbe7e4;color:#b15d5d}.payout-state.blue{background:#e6f0fa;color:#2f5f8c}.payout-state.grey{background:#f1f3f5;color:#8c989f}
+.payout-settings{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:28px;padding:22px 24px;align-items:start}.payout-settings h3,.payout-preview h3{font-size:14px;margin:0 0 6px}
+.modal .payout-settings{padding:0}
+.payout-charge-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 14px;margin:10px 0}.payout-charge-grid .field small{display:block;margin-top:4px;font-size:10px}
+.payout-preview{border:1px solid #e5ebef;border-radius:12px;padding:16px 18px;background:#fafcfd;position:sticky;top:12px}.payout-preview.inline{position:static;margin:6px 0 14px}
+.payout-receipt .settle-row{font-size:12px;padding:8px 0}.payout-total{border-top:2px solid #173b4b!important;margin-top:4px;padding-top:12px!important;font-size:14px!important}.payout-total strong:last-child{color:#2f7a57}.payout-total.negative strong:last-child{color:#b15d5d}
+.payout-foot{font-size:11px;margin:10px 0 0}
+.payout-pay-total{display:flex;gap:12px;align-items:center;background:#eef7f2;border-radius:10px;padding:14px 16px;margin-bottom:12px;color:#2f7a57}.payout-pay-total strong{font-size:22px;display:block}.payout-pay-total small{color:#5d7a6c}
+@media(max-width:900px){.payout-settings{grid-template-columns:1fr}.payout-preview{position:static}}
+[data-theme="dark"] .payout-chip,[data-theme="dark"] .payout-preview{background:#101829;border-color:#28344d}[data-theme="dark"] .payout-chip strong{color:#e6ebf2}
+[data-theme="dark"] .payout-note{background:#2b2512;border-color:#7a6528;color:#e8d6a6}[data-theme="dark"] .payout-note code{background:#1d2740}
+[data-theme="dark"] .payout-total{border-top-color:#9fb0c4!important}[data-theme="dark"] .payout-custom{background:#1d2740;color:#9fc3d6}[data-theme="dark"] .payout-pay-total{background:#132a20}

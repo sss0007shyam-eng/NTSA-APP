@@ -132,3 +132,10 @@
 .track-step.bad .track-dot{background:#c0392b}
 .track-step.bad.done:not(:last-child)::before{background:#e1e8ed}
 .track-step.bad strong{color:#b4544b}
+/* Earnings */
+.earn-good{color:#2f7a57}
+.earn-payto{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#2f7a57;font-weight:600}
+.earn-open{background:#fafbfc;padding:6px 24px 16px 76px!important}.earn-receipt{max-width:460px}
+.earn-tabs{display:flex;background:#f1f5f7;padding:4px;border-radius:8px;gap:2px}.earn-tabs button{border:0;padding:7px 12px;background:transparent;border-radius:6px;font-size:11px;color:#748b98;cursor:pointer}.earn-tabs button.selected{background:#fff;color:#173b4b;box-shadow:0 2px 5px #153c4e12;font-weight:600}
+.earn-state{display:inline-block;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;background:#eef2f5;color:#4f6673}.earn-state.green{background:#e3f3ea;color:#2f7a57}.earn-state.amber{background:#fff3df;color:#a56a28}.earn-state.red{background:#fbe7e4;color:#b15d5d}.earn-state.blue{background:#e6f0fa;color:#2f5f8c}.earn-state.grey{background:#f1f3f5;color:#8c989f}
+[data-theme="dark"] .earn-open{background:#101829}[data-theme="dark"] .earn-tabs{background:#1d2740}[data-theme="dark"] .earn-tabs button.selected{background:#141c30;color:#e6ebf2}

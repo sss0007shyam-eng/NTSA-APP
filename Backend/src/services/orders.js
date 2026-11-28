@@ -7,6 +7,7 @@ import { variantFor, priceFor } from '../lib/variants.js';
 import { notifyOrder } from './firebase.js';
 import { trackingLinkFor } from '../lib/courier.js';
 import { sendRefundPayout } from './payouts.js';
+import { resolveTerms, snapshot } from '../lib/payout.js';
 // Every item carries its own seller's shop name (null = NTSA's own stock)
 // and the product's photo, so anyone looking at an order -- the admin
 // list, a customer's own order, a packing slip -- can tell whose product
@@ -28,7 +29,9 @@ export function publicOrder(order) {
   // `refundExpiresAt` goes to the app so the customer can see the return clock
   // counting down, not just a button that silently appears and vanishes.
   // `refundWindowHours` lets the app say the policy up front ("2-hour return").
-  safe.items = safe.items.map(({ product, seller, ...item }) => ({ ...item, image: product?.images?.[0] ?? null, sellerName: seller?.shopName ?? null, refundEligible: eligible(item, order), refundExpiresAt: eligible(item, order) ? item.refundExpiresAt : null, refundWindowHours: item.refundWindowHours }));
+  // The seller's payout (commission, charges, when they were paid) is between
+  // NTSA and the seller -- it never rides along on an order anyone can read.
+  safe.items = safe.items.map(({ product, seller, payout, sellerPayoutPaise, paidOutAt, paidOutRef, paidOutVia, ...item }) => ({ ...item, image: product?.images?.[0] ?? null, sellerName: seller?.shopName ?? null, refundEligible: eligible(item, order), refundExpiresAt: eligible(item, order) ? item.refundExpiresAt : null, refundWindowHours: item.refundWindowHours }));
   safe.refundEligible = safe.items.some(item => item.refundEligible);
   // The journey, without the webhook bookkeeping.
   safe.events = (order.events || []).map(({ id, status, title, location, note, source, occurredAt }) => ({ id, status, title, location, note, source, occurredAt }));
@@ -123,6 +126,19 @@ export async function checkout(actor, input) {
     const holidaySellers = sellerIds.length ? await tx.seller.findMany({ where: { id: { in: sellerIds } }, select: { onHoliday: true, holidayStart: true, holidayDays: true } }) : [];
     const extraDays = holidaySellers.reduce((max, s) => Math.max(max, holidayExtraDays(s)), 0);
     const expectedDeliveryAt = new Date(Date.now() + (STANDARD_DELIVERY_DAYS + extraDays) * 86400000);
+    // Freeze what each seller line pays out under today's charges, so the
+    // admin changing a commission or GST later never rewrites this sale.
+    if (sellerIds.length) {
+      const [store, sellerTerms] = await Promise.all([
+        tx.settings.findUnique({ where: { id: 'singleton' }, select: { payoutTerms: true } }),
+        tx.seller.findMany({ where: { id: { in: sellerIds } }, select: { id: true, commissionPercent: true, payoutTerms: true } }),
+      ]);
+      for (const item of items) {
+        if (!item.sellerId) continue;
+        const { terms } = resolveTerms(store?.payoutTerms, sellerTerms.find(s => s.id === item.sellerId), products.find(p => p.id === item.productId)?.payoutTerms);
+        Object.assign(item, snapshot(item.unitPaise, item.quantity, terms));
+      }
+    }
     const order = await tx.order.create({ data: {
       ...ownerWhere(actor), address: JSON.parse(JSON.stringify(address)), checkoutKey: data.checkoutKey,
       paymentMethod: data.paymentMethod, totalPaise, deliveryPaise, discountPaise, couponCode: discountPaise > 0 ? data.couponCode : null,

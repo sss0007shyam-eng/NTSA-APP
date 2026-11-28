@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { LayoutDashboard, Package, Shapes, Users, User, ShoppingBag, RotateCcw, LogOut, Search, Plus, ArrowUpRight, ChevronRight, Check, Menu, X, Truck, ShieldCheck, Wallet, Store, Image, Tag, Eye, EyeOff, Bell, ClipboardList, UserPlus, BadgeCheck, UserCog, MapPin, Paperclip, Settings as SettingsIcon, FileText, BarChart3, Star, TrendingUp, Stamp, LifeBuoy, MoreVertical, Route, Smartphone, Laptop, Ban } from 'lucide-react';
+import { LayoutDashboard, Package, Shapes, Users, User, ShoppingBag, RotateCcw, LogOut, Search, Plus, ArrowUpRight, ChevronRight, Check, Menu, X, Truck, ShieldCheck, Wallet, Store, Image, Tag, Eye, EyeOff, Bell, ClipboardList, UserPlus, BadgeCheck, UserCog, MapPin, Paperclip, Settings as SettingsIcon, FileText, BarChart3, Star, TrendingUp, Stamp, LifeBuoy, MoreVertical, Route, Smartphone, Laptop, Ban, IndianRupee } from 'lucide-react';
 import { api, money, paise, openInvoice, suggestCategory, SELLER_PANEL_URL } from './api';
 import { Button, Field, PasswordField, Badge, Empty, Modal, Stat, ProductImage, CONDITION_LABEL } from './ui';
 import { WholesaleProductsPage, AudienceField } from './pages/wholesale-products';
@@ -12,6 +12,7 @@ import { ShipmentSection, TicketOrderCard, KIND_LABEL } from './pages/shipment';
 import { CustomersPage } from './pages/customers';
 import { ReviewsPage } from './pages/reviews';
 import { SellerInsightsPage } from './pages/seller-insights';
+import { SellerPayoutsPage } from './pages/seller-payouts';
 import { ShipmentsPage } from './pages/shipments';
 import { ReportsPage } from './pages/reports';
 import { CouriersPage } from './pages/couriers';
@@ -34,7 +35,7 @@ const DEFAULT_INVOICE_COLUMNS = [
 // A panel's first/home page isn't listed -- it always stays. The key is what's
 // stored; the label is what both the Pages screen and the panel's nav use.
 const PANEL_CATALOG = {
-  SELLER: [['products', 'My products'], ['orders', 'My orders'], ['returns', 'Returns'], ['topack', 'To pack'], ['support', 'Support'], ['settings', 'Settings']],
+  SELLER: [['products', 'My products'], ['orders', 'My orders'], ['earnings', 'Earnings'], ['returns', 'Returns'], ['topack', 'To pack'], ['support', 'Support'], ['settings', 'Settings']],
   PACKING: [['packed', 'Packed'], ['cancelled', 'Cancelled']],
   SALES: [['mysellers', 'My sellers']],
   SUPPORT: [['sellerproducts', 'Seller products'], ['settings', 'Settings']],
@@ -221,7 +222,7 @@ function App() {
   // Admin pages the admin shared into this staff panel, added to its nav.
   const staffAdminNav = staffNav ? grantedAdminPages.map(k => SHAREABLE_ADMIN_PAGES.find(p => p[0] === k)).filter(Boolean).map(([, label, Icon]) => [label, Icon]) : [];
   const nav = staffNav ? [...staffNav, ...staffAdminNav].filter(([label]) => { const k = NAV_KEY[label]; return !k || !hiddenPages.includes(k); })
-    : isAdmin ? [['Overview', LayoutDashboard], ['Products', Package], ['Wholesale products', Store], ['Categories', Shapes], ['Orders', ShoppingBag], ['Customers', User], ['Reviews', Star], ['Vendors', Users], ['To pack', ClipboardList], ['Shipments', Truck], ['Banners', Image], ['Coupons', Tag], ['Reports', BarChart3], ['Sellers', BadgeCheck], ['Seller insights', TrendingUp], ['Product label', Stamp], ['Support', LifeBuoy], ['Pages', FileText], ['Refunds', RotateCcw], ['Couriers', Route], ['Delivery areas', MapPin], ['Staff', UserCog], ['Invoice', FileText], ['Settings', SettingsIcon]]
+    : isAdmin ? [['Overview', LayoutDashboard], ['Products', Package], ['Wholesale products', Store], ['Categories', Shapes], ['Orders', ShoppingBag], ['Customers', User], ['Reviews', Star], ['Vendors', Users], ['To pack', ClipboardList], ['Shipments', Truck], ['Banners', Image], ['Coupons', Tag], ['Reports', BarChart3], ['Sellers', BadgeCheck], ['Seller insights', TrendingUp], ['Seller payouts', IndianRupee], ['Product label', Stamp], ['Support', LifeBuoy], ['Pages', FileText], ['Refunds', RotateCcw], ['Couriers', Route], ['Delivery areas', MapPin], ['Staff', UserCog], ['Invoice', FileText], ['Settings', SettingsIcon]]
     : [['Overview', LayoutDashboard], ['Wholesale catalog', Store], ['Orders', ShoppingBag], ['Messages', Paperclip]];
   // If staff land on a page the admin has since hidden, fall back to the first.
   useEffect(() => { if (staffNav && !nav.some(([name]) => name === page) && nav[0]) setPage(nav[0][0]); }, [hiddenPages]);
@@ -254,9 +255,10 @@ function App() {
       </div>}
       <span className="online-dot"/><span>{isAdmin ? 'Super Admin' : me?.name || (isPacking ? 'Packing team' : isSales ? 'Sales team' : 'Vendor')}</span><div className="avatar">{isAdmin ? 'SA' : isPacking ? 'PK' : isSales ? 'SL' : (me?.name ? me.name.trim().slice(0, 2).toUpperCase() : 'WV')}</div></div></header>
       <main className="content">
-        <div className="page-heading"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div><h1>{page === 'Overview' ? 'A good day to grow.' : page}</h1><p>{({ Overview: 'Here’s what’s happening with your store today.', Products: 'A little care for every product on your shelf.', Categories: 'Make your collection easy to discover.', Banners: 'Control the Home screen banner without a code change.', Coupons: 'Create and manage discount codes.', Orders: 'From your shelf to their doorstep.', Vendors: 'Build stronger wholesale partnerships.', Customers: 'Everyone who has ever shopped with you.', Shipments: 'What has left the shelf, and where it is now.', Reports: 'Revenue, payments and what is actually selling.', Refunds: 'Thoughtful resolutions. Happier customers.', 'Wholesale catalog': 'Stock up on quality. Save on every order.', 'To pack': 'Everything waiting to be packed and sent.', Packed: 'Packed today and on its way.', Cancelled: 'Called off by the buyer. Leave these on the shelf.', 'Add seller': 'Sign up a shop that wants to sell on NTSA.', 'My sellers': 'What you sent for verification.', Sellers: 'Check the details, then hand out their login.', 'Product label': 'Decide whose product photos carry the NTSA logo.', Tickets: 'Help requests from sellers, and products the admin has flagged.', Support: 'Every support ticket, who handled it, and how sellers rated them.', 'Seller products': 'Take a seller’s product off the shop, or put it back.', Staff: 'Logins for your packing and sales teams.', 'Delivery areas': 'Delivery charges, and the areas you no longer deliver to.', Couriers: 'The delivery companies you ship with, and the link each one is tracked on.', Invoice: 'Your letterhead, the bill columns, and the terms every invoice is printed with.', Settings: 'Your account, password and how the panel looks.' })[page]}</p></div>
+        <div className="page-heading"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div><h1>{page === 'Overview' ? 'A good day to grow.' : page}</h1><p>{({ Overview: 'Here’s what’s happening with your store today.', Products: 'A little care for every product on your shelf.', Categories: 'Make your collection easy to discover.', Banners: 'Control the Home screen banner without a code change.', Coupons: 'Create and manage discount codes.', Orders: 'From your shelf to their doorstep.', Vendors: 'Build stronger wholesale partnerships.', Customers: 'Everyone who has ever shopped with you.', Shipments: 'What has left the shelf, and where it is now.', Reports: 'Revenue, payments and what is actually selling.', Refunds: 'Thoughtful resolutions. Happier customers.', 'Wholesale catalog': 'Stock up on quality. Save on every order.', 'To pack': 'Everything waiting to be packed and sent.', Packed: 'Packed today and on its way.', Cancelled: 'Called off by the buyer. Leave these on the shelf.', 'Add seller': 'Sign up a shop that wants to sell on NTSA.', 'My sellers': 'What you sent for verification.', Sellers: 'Check the details, then hand out their login.', 'Seller payouts': 'What each product earns its seller, every charge on the way, and paying them.', 'Product label': 'Decide whose product photos carry the NTSA logo.', Tickets: 'Help requests from sellers, and products the admin has flagged.', Support: 'Every support ticket, who handled it, and how sellers rated them.', 'Seller products': 'Take a seller’s product off the shop, or put it back.', Staff: 'Logins for your packing and sales teams.', 'Delivery areas': 'Delivery charges, and the areas you no longer deliver to.', Couriers: 'The delivery companies you ship with, and the link each one is tracked on.', Invoice: 'Your letterhead, the bill columns, and the terms every invoice is printed with.', Settings: 'Your account, password and how the panel looks.' })[page]}</p></div>
           {isAdmin && ['Products', 'Wholesale products', 'Categories', 'Vendors', 'Banners', 'Coupons'].includes(page) && <Button onClick={() => setModal({ type: page, data: null })}><Plus size={17}/>Add {{ Categories: 'category', Banners: 'banner', Coupons: 'coupon', 'Wholesale products': 'wholesale product' }[page] || page.slice(0, -1).toLowerCase()}</Button>}
           {isAdmin && page === 'Staff' && <Button onClick={() => setModal({ type: 'Staff', data: null })}><Plus size={17}/>Add staff login</Button>}
+          {isAdmin && page === 'Sellers' && <Button onClick={() => setModal({ type: 'SellerNew' })}><UserPlus size={17}/>Add seller</Button>}
           {(isPacking || isAdmin) && page === 'To pack' && <Button secondary onClick={load}>Refresh</Button>}
           {!isAdmin && page === 'Wholesale catalog' && <Button disabled={!cartItems.length} onClick={() => setModal({ type: 'Checkout' })}><ShoppingBag size={18}/>Checkout · {money(cartTotal)}</Button>}
         </div>
@@ -268,6 +270,7 @@ function App() {
           <div className="overview-grid"><section className="panel"><div className="panel-heading"><div><h2>Recent orders</h2><p>Your latest customer activity</p></div><button className="text-button" onClick={() => go('Orders')}>View all <ArrowUpRight size={15}/></button></div><OrderTable orders={orders.slice(0, 5)} onOpen={o => setModal({ type: 'Order', data: o })}/></section><section className="panel stock-panel"><div className="panel-heading"><div><h2>Stock watch</h2><p>A quick look at your inventory</p></div><Package size={20}/></div>{products.slice().sort((a, b) => a.stock - b.stock).slice(0, 4).map(p => <div className="stock-row" key={p.id}><ProductImage product={p}/><div><strong>{p.name}</strong><small>{p.category?.name}</small></div><Badge>{`${p.stock} left`}</Badge></div>)}{!products.length && <Empty/>}</section></div>
           </>}
           {page === 'Customers' && <CustomersPage customers={customers} query={query} setQuery={setQuery} busy={busy} onBlock={(c, blocked) => action(() => api(`/admin/customers/${c.id}`, { method: 'PATCH', body: { blocked } }), blocked ? `${c.name || 'Customer'} blocked` : `${c.name || 'Customer'} unblocked`)}/>}
+          {page === 'Seller payouts' && isAdmin && <SellerPayoutsPage openSellerDashboard={openSellerDashboard} onError={setError} onToast={setToast}/>}
           {page === 'Seller insights' && <SellerInsightsPage insights={insights} query={query} setQuery={setQuery} openSellerDashboard={openSellerDashboard}/>}
           {page === 'Product label' && <ProductLabelPage sellers={sellers} settings={settings} query={query} setQuery={setQuery} busy={busy} onToggleSeller={(s, watermark) => action(() => api(`/admin/sellers/${s.id}`, { method: 'PATCH', body: { watermark } }), `${s.shopName}: logo ${watermark ? 'on' : 'off'}`)} onToggleOwn={watermark => action(() => api('/admin/settings', { method: 'PUT', body: { companyName: settings.companyName, companyAddress: settings.companyAddress || '', companyGSTIN: settings.companyGSTIN || null, companyPhone: settings.companyPhone || null, companyEmail: settings.companyEmail || null, logoUrl: settings.logoUrl || null, invoiceTerms: settings.invoiceTerms || null, invoiceBankDetails: settings.invoiceBankDetails || null, invoiceColumns: settings.invoiceColumns || null, watermarkOwn: watermark } }), `NTSA own stock: logo ${watermark ? 'on' : 'off'}`)}/>}
           {(page === 'Tickets' || page === 'Support') && <SupportTicketsPage tickets={tickets} query={query} setQuery={setQuery} busy={busy} onReply={(t, body, done) => action(async () => { await api(`/support/tickets/${t.id}/message`, { method: 'POST', body: { body } }); done(); })} onResolve={t => action(() => api(`/support/tickets/${t.id}/resolve`, { method: 'POST' }), 'Ticket resolved')} onReopen={t => action(() => api(`/support/tickets/${t.id}/reopen`, { method: 'POST' }), 'Ticket reopened')} onDeliveryTeam={(t, direction, body, done) => action(async () => { await api(`/support/tickets/${t.id}/delivery-team`, { method: 'POST', body: { direction, body } }); done(); }, direction === 'SENT' ? 'Logged: asked the delivery team' : 'Logged: delivery team replied')}/>}
@@ -488,7 +491,7 @@ function App() {
       </main>
     </div>
     {toast && <div role="status" className="toast"><Check size={18}/>{toast}</div>}
-    {modal && <Modal title={({ Products: modal.data ? 'Edit product' : 'New product', 'Wholesale products': modal.data ? 'Edit wholesale product' : 'New wholesale product', Categories: modal.data ? 'Edit category' : 'New category', Vendors: modal.data ? 'Edit partner' : 'New wholesale partner', Sellers: `Edit ${modal.data?.shopName}`, Banners: modal.data ? 'Edit banner' : 'New banner', Coupons: modal.data ? 'Edit coupon' : 'New coupon', Order: 'Order details', Delete: 'Remove record', Reset: 'Reset vendor password', SellerReset: `Reset password · ${modal.data?.shopName}`, SellerDevices: `Devices · ${modal.data?.shopName}`, Messages: `Messages · ${modal.data?.name}`, Checkout: 'Place wholesale order', Pack: `Order #${modal.data?.id?.slice(0, 10).toUpperCase()}`, Staff: 'New staff login', StaffEdit: 'Edit staff login', StaffReset: 'Reset staff password', Application: modal.data?.shopName, Approve: `Approve ${modal.data?.shopName}`, Reject: `Reject ${modal.data?.shopName}`, Penalty: `Penalty · ${modal.data?.shopName}`, AdminReview: 'Add a review', ReportProduct: `Report to support · ${modal.data?.name}`, LateOrders: `Late orders (${lateOrders?.count ?? 0})` })[modal.type]} wide={modal.type === 'LateOrders'} close={() => !busy && setModal(null)}>
+    {modal && <Modal title={({ Products: modal.data ? 'Edit product' : 'New product', 'Wholesale products': modal.data ? 'Edit wholesale product' : 'New wholesale product', Categories: modal.data ? 'Edit category' : 'New category', Vendors: modal.data ? 'Edit partner' : 'New wholesale partner', Sellers: `Edit ${modal.data?.shopName}`, SellerNew: 'Add a seller', Banners: modal.data ? 'Edit banner' : 'New banner', Coupons: modal.data ? 'Edit coupon' : 'New coupon', Order: 'Order details', Delete: 'Remove record', Reset: 'Reset vendor password', SellerReset: `Reset password · ${modal.data?.shopName}`, SellerDevices: `Devices · ${modal.data?.shopName}`, Messages: `Messages · ${modal.data?.name}`, Checkout: 'Place wholesale order', Pack: `Order #${modal.data?.id?.slice(0, 10).toUpperCase()}`, Staff: 'New staff login', StaffEdit: 'Edit staff login', StaffReset: 'Reset staff password', Application: modal.data?.shopName, Approve: `Approve ${modal.data?.shopName}`, Reject: `Reject ${modal.data?.shopName}`, Penalty: `Penalty · ${modal.data?.shopName}`, AdminReview: 'Add a review', ReportProduct: `Report to support · ${modal.data?.name}`, LateOrders: `Late orders (${lateOrders?.count ?? 0})` })[modal.type]} wide={modal.type === 'LateOrders'} close={() => !busy && setModal(null)}>
       {error && <div role="alert" className="alert">{error}</div>}
       {['Products', 'Wholesale products', 'Categories', 'Vendors', 'Sellers', 'Banners', 'Coupons'].includes(modal.type) && <Editor type={modal.type} data={modal.data} categories={categories} busy={busy} onVerify={['Vendors', 'Sellers'].includes(modal.type) && modal.data ? ((kind, done) => action(async () => {
         const r = await api(`/admin/${modal.type === 'Vendors' ? 'vendors' : 'sellers'}/${modal.data.id}/${kind === 'GST' ? 'verify-gst' : 'verify-aadhaar'}`, { method: 'POST' });
@@ -509,6 +512,7 @@ function App() {
       {modal.type === 'StaffReset' && <ResetPassword vendor={{ name: modal.data.name || modal.data.email, username: modal.data.email }} busy={busy} onSubmit={password => action(async () => { await api(`/admin/staff/${modal.data.id}/reset-password`, { method: 'POST', body: { password } }); setModal(null); }, 'Password updated')}/>}
       {modal.type === 'Delete' && <><p>Remove “{modal.data.name}” from the workspace? Order history is retained. Categories still linked to products cannot be removed.</p><Button disabled={busy} onClick={() => action(async () => { await api(modal.data.path, { method: 'DELETE' }); setModal(null); }, 'Record removed')}>Remove</Button></>}
       {modal.type === 'Reset' && <ResetPassword vendor={modal.data} busy={busy} onSubmit={password => action(async () => { await api(`/admin/vendors/${modal.data.id}/reset-password`, { method: 'POST', body: { password } }); setModal(null); }, 'Password updated')}/>}
+      {modal.type === 'SellerNew' && <SellerCreateForm busy={busy} onSubmit={body => action(async () => { await api('/admin/sellers', { method: 'POST', body }); setModal(null); }, `${body.shopName} added. Share the seller ID and password with them`)}/>}
       {modal.type === 'SellerReset' && <ResetPassword vendor={{ ...modal.data, name: modal.data.shopName }} busy={busy} onSubmit={password => action(async () => { await api(`/admin/sellers/${modal.data.id}/password`, { method: 'POST', body: { password } }); setModal(null); }, 'Password updated')}/>}
       {modal.type === 'SellerDevices' && <SellerDeviceManager seller={modal.data} busy={busy} onClear={done => action(async () => { await api(`/admin/sellers/${modal.data.id}/devices`, { method: 'DELETE' }); done(); }, 'Devices cleared — their next sign-in will register the device it comes from')}/>}
       {modal.type === 'Penalty' && <PenaltyManager seller={modal.data} busy={busy} onApply={(amount, reason, done) => action(async () => { await api(`/admin/sellers/${modal.data.id}/penalty`, { method: 'POST', body: { amountPaise: paise(amount), reason } }); done(); }, 'Penalty applied')} onRemove={(id, done) => action(async () => { await api(`/admin/sellers/${modal.data.id}/penalties/${id}`, { method: 'DELETE' }); done(); }, 'Penalty removed')}/>}
@@ -1327,9 +1331,41 @@ function Editor({ type, data, categories, busy, onSubmit, onVerify }) {
       <label className="checkbox"><input type="checkbox" name="gstVerified" defaultChecked={data.gstVerified}/>GST number verified — I have seen the document</label>
       <label className="checkbox"><input type="checkbox" name="aadharVerified" defaultChecked={data.aadharVerified}/>Aadhaar verified — I have seen the document</label>
       {data && onVerify && <PortalVerify data={data} kinds={[['GST', 'GST number'], ['AADHAAR', 'Aadhaar']]} busy={busy} onVerify={onVerify}/>}
-      <Field label="Commission (%) — what NTSA keeps from each of this seller's sales" name="commissionPercent" type="number" min="0" max="100" step="1" defaultValue={data.commissionPercent ?? 10} required/>
+      <Field label="Commission (%) — what NTSA keeps from each of this seller's sales" name="commissionPercent" type="number" min="0" max="100" step="0.01" defaultValue={data.commissionPercent ?? 10} required/>
     </>}
     {error && <div className="alert">{error}</div>}<Button disabled={busy || uploading}>{busy ? 'Saving…' : 'Save changes'}</Button>
+  </form>;
+}
+// The admin signing a shop up directly, login included -- the same details a
+// sales-team application collects, without the round trip.
+function SellerCreateForm({ busy, onSubmit }) {
+  const [error, setError] = useState('');
+  return <form className="editor" onSubmit={e => {
+    e.preventDefault(); setError('');
+    const f = Object.fromEntries(new FormData(e.target));
+    const phone = f.phone.replace(/[\s-]/g, '');
+    onSubmit({ shopName: f.shopName.trim(), ownerName: f.ownerName.trim(), phone: /^[6-9][0-9]{9}$/.test(phone) ? `+91${phone}` : phone, email: f.email.trim() || null,
+      gstNumber: f.gstNumber.trim().toUpperCase() || null, aadharNumber: f.aadharNumber.trim() || null, gstVerified: f.gstVerified === 'on', aadharVerified: f.aadharVerified === 'on',
+      commissionPercent: Number(f.commissionPercent), username: f.username.trim(), password: f.password });
+  }}>
+    <div className="form-grid">
+      <Field label="Shop name" name="shopName" required maxLength={100} autoFocus/>
+      <Field label="Owner name" name="ownerName" required maxLength={100}/>
+      <Field label="Phone" name="phone" type="tel" required placeholder="98XXXXXXXX or +91XXXXXXXXXX"/>
+      <Field label="Email (optional)" name="email" type="email" maxLength={200}/>
+      <Field label="GST number (optional)" name="gstNumber" pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z][zZ][0-9A-Za-z]" title="15-character GST number, e.g. 08ABCDE1234F1Z5" placeholder="08ABCDE1234F1Z5"/>
+      <Field label="Aadhaar number (optional)" name="aadharNumber" pattern="[0-9]{12}" title="12 digits" placeholder="12-digit Aadhaar"/>
+    </div>
+    <label className="checkbox"><input type="checkbox" name="gstVerified"/>GST number verified — I have seen the document</label>
+    <label className="checkbox"><input type="checkbox" name="aadharVerified"/>Aadhaar verified — I have seen the document</label>
+    <Field label="Commission (%) — what NTSA keeps from each sale" name="commissionPercent" type="number" min="0" max="100" step="0.01" defaultValue={10} required/>
+    <p className="muted">GST, delivery charge and other fees come from the store-wide charges on <strong>Seller payouts</strong>, where you can also change them for this seller.</p>
+    <div className="form-grid">
+      <Field label="Seller ID (their login)" name="username" required minLength={3} maxLength={50} pattern="[a-zA-Z0-9_.\-]+" title="Letters, numbers, dots, hyphens and underscores" autoComplete="off"/>
+      <PasswordField label="Password (8+ characters)" name="password" required minLength={8} maxLength={100} autoComplete="new-password"/>
+    </div>
+    {error && <div className="alert">{error}</div>}
+    <Button disabled={busy}>{busy ? 'Adding…' : 'Add seller'}</Button>
   </form>;
 }
 function ResetPassword({ vendor, busy, onSubmit }) {

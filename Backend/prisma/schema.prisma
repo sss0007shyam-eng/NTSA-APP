@@ -116,7 +116,19 @@ model Seller {
   // What NTSA keeps from each of this seller's sales, 0-100. Set per
   // seller (not a single store-wide rate) so a negotiated deal is just a
   // different number here, not a special case anywhere else.
-  commissionPercent Int @default(10)
+  commissionPercent Float @default(10)
+  // The rest of what comes off this seller's payout (GST, delivery, fees...),
+  // as {gstPercent, commissionGstPercent, deliveryPaise, fixedFeePaise,
+  // tcsPercent, tdsPercent} -- any key left out falls back to the store-wide
+  // default on Settings.payoutTerms. See lib/payout.js.
+  payoutTerms Json?
+  // Where this seller's money goes. razorpayAccountId is their Razorpay Route
+  // linked account (acc_...); without it payouts are made by hand.
+  bankHolder String?
+  bankAccount String?
+  bankIfsc String?
+  upiId String?
+  razorpayAccountId String?
   // Money the admin has docked for late or mishandled orders. Shown on the
   // seller's own earnings, and added to by the admin with a reason.
   penaltyPaise Int @default(0)
@@ -294,6 +306,9 @@ model Settings {
   invoiceColumns Json?
   // Whether NTSA's own (non-seller) product photos get the logo stamp.
   watermarkOwn Boolean @default(true)
+  // Store-wide default seller charges (see lib/payout.js). A seller or a
+  // single product can override any of them.
+  payoutTerms Json?
   // Who confirms delivery. false (the default) is the courier model: the
   // courier runs its own OTP and NTSA just hears a "Delivered" webhook, so the
   // app never shows an OTP. true is own-team delivery: NTSA generates the OTP
@@ -456,6 +471,9 @@ model Product {
   // Higher shows first in the shop. The admin nudges a product up or down;
   // ties fall back to newest-first. 0 for everything until the admin ranks it.
   featuredRank Int @default(0)
+  // Per-product override of the seller's charges (commission, GST, delivery,
+  // fees). Set only by the admin; null means "use the seller's / store's".
+  payoutTerms Json?
   stock Int
   categoryId String
   // Whose stock this is. NTSA's own products have no seller; a shop that
@@ -634,6 +652,16 @@ model OrderItem {
   refundWindowHours Int
   refundExpiresAt DateTime?
   refundEligible Boolean @default(false)
+  // The seller's side of this line, frozen when the order is placed so a later
+  // change of commission or GST never rewrites an old sale: the terms used and
+  // every deduction (see lib/payout.js). Null on NTSA's own stock.
+  payout Json?
+  sellerPayoutPaise Int?
+  // Once the seller has been paid for this line: when, the bank/UPI reference
+  // or Razorpay transfer id, and how (MANUAL or RAZORPAY).
+  paidOutAt DateTime?
+  paidOutRef String?
+  paidOutVia String?
   order Order @relation(fields: [orderId], references: [id])
   product Product @relation(fields: [productId], references: [id])
   seller Seller? @relation(fields: [sellerId], references: [id])

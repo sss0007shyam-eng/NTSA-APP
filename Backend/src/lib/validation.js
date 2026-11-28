@@ -108,10 +108,52 @@ export const sellerUpdateSchema = z.object({
   aadharNumber: z.string().regex(/^[0-9]{12}$/, 'Aadhaar number must be exactly 12 digits').nullable().optional(),
   gstVerified: z.boolean().optional(),
   aadharVerified: z.boolean().optional(),
-  commissionPercent: z.number().int().min(0).max(100).optional(),
+  commissionPercent: z.number().min(0).max(100).optional(),
   penaltyPaise: z.number().int().min(0).max(MAX_MONEY).optional(),
   watermark: z.boolean().optional(),
 });
+// ---------- Seller payouts (see lib/payout.js) ----------
+// A percentage the admin types, e.g. 18 or 7.5 -- two decimals at most, so a
+// rate always round-trips through the panel unchanged.
+const percent = z.number().min(0).max(100).refine(v => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Use at most two decimals');
+const perPiecePaise = z.number().int().min(0).max(MAX_MONEY);
+const chargeShape = {
+  gstPercent: percent.optional(),
+  commissionGstPercent: percent.optional(),
+  deliveryPaise: perPiecePaise.optional(),
+  fixedFeePaise: perPiecePaise.optional(),
+  tcsPercent: percent.optional(),
+  tdsPercent: percent.optional(),
+};
+// Store-wide and per-seller charges. Commission lives on the seller itself.
+export const payoutTermsSchema = z.object(chargeShape).strict();
+// A single product may override any charge, commission included.
+export const productPayoutTermsSchema = z.object({ ...chargeShape, commissionPercent: percent.optional() }).strict();
+const optionalText = max => z.string().trim().max(max).transform(v => v || null).nullable().optional();
+export const sellerPayoutSchema = z.object({
+  commissionPercent: percent.optional(),
+  payoutTerms: payoutTermsSchema.nullable().optional(),
+  bankHolder: optionalText(100),
+  bankAccount: z.string().trim().regex(/^$|^[0-9]{6,20}$/, 'Account number is 6-20 digits').transform(v => v || null).nullable().optional(),
+  bankIfsc: z.string().trim().toUpperCase().regex(/^$|^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC, e.g. SBIN0001234').transform(v => v || null).nullable().optional(),
+  upiId: z.string().trim().regex(/^$|^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/, 'Enter a valid UPI ID, e.g. shop@okaxis').transform(v => v || null).nullable().optional(),
+  razorpayAccountId: z.string().trim().regex(/^$|^acc_[A-Za-z0-9]{14}$/, 'A Razorpay linked account ID looks like acc_XXXXXXXXXXXXXX').transform(v => v || null).nullable().optional(),
+});
+// The admin signing a shop up directly, without a sales-team application.
+export const sellerCreateSchema = z.object({
+  shopName: z.string().trim().min(1).max(100),
+  ownerName: z.string().trim().min(1).max(100),
+  phone: z.string().regex(/^\+?[0-9]{10,15}$/, 'Enter a valid phone number'),
+  email: z.string().trim().toLowerCase().email().max(200).nullable().optional(),
+  gstNumber: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/, 'Enter a valid 15-character GST number').nullable().optional(),
+  aadharNumber: z.string().regex(/^[0-9]{12}$/, 'Aadhaar number must be exactly 12 digits').nullable().optional(),
+  gstVerified: z.boolean().default(false),
+  aadharVerified: z.boolean().default(false),
+  commissionPercent: percent.default(10),
+  username: z.string().trim().min(3).max(50).regex(/^[a-zA-Z0-9_.-]+$/, 'Only letters, numbers, dots, hyphens and underscores'),
+  password: z.string().min(8).max(100),
+});
+export const payoutMarkSchema = z.object({ itemIds: z.array(z.string().min(1).max(40)).min(1).max(200), reference: z.string().trim().min(3).max(100).optional() });
 // An admin-posted review: the shown author's name on top of the usual fields.
 export const adminReviewSchema = reviewSchema.extend({ authorName: z.string().trim().min(1).max(60) });
 // Admin-panel staff: the packing team and the sales team.
