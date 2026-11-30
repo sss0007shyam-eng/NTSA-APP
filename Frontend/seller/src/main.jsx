@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LayoutDashboard, Package, ShoppingBag, LogOut, Plus, ArrowUpRight, ChevronRight, Check, Menu, ShieldCheck, Wallet, Store, Search, BadgeCheck, Truck, Image, X, Percent, PackageCheck, BarChart3, PieChart, LifeBuoy, Settings as SettingsIcon, Eye, EyeOff, TrendingUp, Bell, AlertTriangle, Smartphone, Laptop, RotateCcw, IndianRupee } from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingBag, LogOut, Plus, ArrowUpRight, ChevronRight, Check, Menu, ShieldCheck, Wallet, Store, Search, BadgeCheck, Truck, Image, X, Percent, PackageCheck, BarChart3, PieChart, LifeBuoy, Settings as SettingsIcon, Eye, EyeOff, TrendingUp, Bell, AlertTriangle, Smartphone, Laptop, RotateCcw, IndianRupee, Users } from 'lucide-react';
 import { api, money, paise, suggestCategory, deviceToken, rememberDevice } from './api';
 import { Button, Field, PasswordField, Badge, Empty, Modal, Stat, ProductImage, CONDITION_LABEL } from './ui';
 import { SellerEarningsPage } from './earnings';
+import { SellerBuyersPage } from './buyers';
 import { ProductFormPage } from './components/product-form';
 import './style.css';
 
@@ -99,7 +100,7 @@ function App() {
   // yet -- NTSA's own stock never shows up here, only ever the seller's own.
   const toPack = orders.filter(o => o.status === 'PLACED' && !o.packedAt);
   // Overview is always on; the admin can hide any of the rest from the Pages screen.
-  const allNav = [['Overview', LayoutDashboard, 'overview'], ['My products', Package, 'products'], ['My orders', ShoppingBag, 'orders'], ['Earnings', IndianRupee, 'earnings'], ['Returns', RotateCcw, 'returns'], ['To pack', PackageCheck, 'topack'], ['Support', LifeBuoy, 'support'], ['Settings', SettingsIcon, 'settings']];
+  const allNav = [['Overview', LayoutDashboard, 'overview'], ['My products', Package, 'products'], ['My orders', ShoppingBag, 'orders'], ['Earnings', IndianRupee, 'earnings'], ['Buyers', Users, 'buyers'], ['Returns', RotateCcw, 'returns'], ['To pack', PackageCheck, 'topack'], ['Support', LifeBuoy, 'support'], ['Settings', SettingsIcon, 'settings']];
   const nav = allNav.filter(([, , key]) => key === 'overview' || !hiddenPages.includes(key));
   const unreadCount = notifs.filter(n => !n.readAt).length;
   // Jump to the order a notification is about, if it's one of this shop's lines.
@@ -275,6 +276,7 @@ function App() {
           </section>}
 
           {page === 'Earnings' && <SellerEarningsPage/>}
+          {page === 'Buyers' && <SellerBuyersPage/>}
           {page === 'Returns' && <SellerReturnsPage refunds={refunds} pending={pendingReturns} onRefresh={load}/>}
 
           {page === 'To pack' && <section className="panel">

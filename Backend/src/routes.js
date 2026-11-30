@@ -21,6 +21,7 @@ import { gateway, validSignature, routeConfigured, transferToSeller } from './se
 import { DEFAULT_TERMS, resolveTerms, breakdown, linePayout, payoutState } from './lib/payout.js';
 import { checkout, ownedOrder, publicOrder, orderInclude, ownerWhere, changeStatus, cancelOrder, CANCELLABLE_BY_BUYER, deliveryCode, deliver, requestRefund, reviewRefund, payoutRefund, assertDeliverable } from './services/orders.js';
 import { streamInvoice, invoiceNumberFor } from './services/invoice.js';
+import { adminBuyerList, adminBuyerProfile, sellerBuyerList, sellerBuyerProfile } from './services/buyers.js';
 import { verifyGstin, verifyAadhaar, gstProviderConfigured, aadhaarProviderConfigured } from './services/verification.js';
 import { isVerifiedOutcome } from './lib/verification.js';
 export const router = Router();
@@ -724,19 +725,13 @@ router.get('/admin/pincode-stats', async (req, res) => {
   res.json(rows);
 });
 // Shoppers, with what they've actually bought -- for the Customers page.
-router.get('/admin/customers', async (req, res) => {
-  const rows = await db.$queryRaw`
-    SELECT u.id, u.name, u.phone, u.email, u.blocked, u."createdAt",
-           COUNT(o.id) FILTER (WHERE o.status != 'CANCELLED')::int AS "orderCount",
-           COALESCE(SUM(o."totalPaise") FILTER (WHERE o.status != 'CANCELLED'), 0)::int AS "totalSpentPaise",
-           MAX(o."createdAt") AS "lastOrderAt"
-    FROM users u
-    LEFT JOIN orders o ON o."userId" = u.id
-    WHERE u."deletedAt" IS NULL
-    GROUP BY u.id
-    ORDER BY u."createdAt" DESC
-    LIMIT 500`;
-  res.json(rows);
+router.get('/admin/customers', async (req, res) => res.json(await adminBuyerList()));
+// One shopper's whole record: profile, addresses, every order and item, returns,
+// reviews, tickets, wallet, and the warning signs (see services/buyers.js).
+router.get('/admin/customers/:id', async (req, res) => {
+  const profile = await adminBuyerProfile(req.params.id);
+  requireThat(profile, 404, 'Customer not found');
+  res.json(profile);
 });
 router.patch('/admin/customers/:id', async (req, res) => {
   const { blocked } = z.object({ blocked: z.boolean() }).parse(req.body);
@@ -1130,14 +1125,16 @@ router.get('/panel/pages', roles('SELLER', 'PACKING', 'SALES', 'SUPPORT'), async
 const SHAREABLE_ADMIN = {
   orders: async () => (await db.order.findMany({ include: orderInclude, orderBy: { createdAt: 'desc' }, take: 200 })).map(publicOrder),
   products: () => db.product.findMany({ where: { active: true, audience: { in: ['RETAIL', 'BOTH'] } }, include: { category: true, seller: { select: { shopName: true } } }, orderBy: [{ featuredRank: 'desc' }, { createdAt: 'desc' }] }),
-  customers: () => db.$queryRaw`
-    SELECT u.id, u.name, u.phone, u.email, u.blocked, u."createdAt",
-           COUNT(o.id) FILTER (WHERE o.status != 'CANCELLED')::int AS "orderCount",
-           COALESCE(SUM(o."totalPaise") FILTER (WHERE o.status != 'CANCELLED'), 0)::int AS "totalSpentPaise",
-           MAX(o."createdAt") AS "lastOrderAt"
-    FROM users u LEFT JOIN orders o ON o."userId" = u.id
-    GROUP BY u.id ORDER BY u."createdAt" DESC LIMIT 500`,
+  customers: () => adminBuyerList(),
 };
+// A shared Users page opens a customer's profile too, read-only like the list.
+router.get('/panel/admin-data/customers/:id', roles('PACKING', 'SALES', 'SUPPORT'), async (req, res) => {
+  const grant = await db.panelPage.findUnique({ where: { panel_key: { panel: req.actor.role, key: 'admin:customers' } } });
+  requireThat(grant?.enabled, 403, 'This page is not enabled for your panel');
+  const profile = await adminBuyerProfile(req.params.id);
+  requireThat(profile, 404, 'Customer not found');
+  res.json(profile);
+});
 router.get('/panel/admin-data/:key', roles('PACKING', 'SALES', 'SUPPORT'), async (req, res) => {
   const fn = SHAREABLE_ADMIN[req.params.key];
   requireThat(fn, 404, 'Unknown page');
@@ -1814,6 +1811,13 @@ async function sellerSummaryFor(sellerId, commissionPercent, penaltyPaise = 0) {
 }
 // What each of this shop's products pays out per piece, and where every
 // order line's money stands. Read-only: the admin sets the charges.
+// The people who bought from this shop, counted on this shop's lines only.
+router.get('/seller/buyers', seller, async (req, res) => res.json(await sellerBuyerList(req.actor.id)));
+router.get('/seller/buyers/:id', seller, async (req, res) => {
+  const profile = await sellerBuyerProfile(req.actor.id, req.params.id);
+  requireThat(profile, 404, 'Buyer not found');
+  res.json(profile);
+});
 router.get('/seller/payouts', seller, async (req, res) => {
   const { seller: account, sellerTerms, products, lines, totals, routeEnabled } = await sellerPayoutView(req.actor.id);
   res.json({ sellerTerms, products: products.map(({ overrides, ...p }) => p), lines, totals, routeEnabled,

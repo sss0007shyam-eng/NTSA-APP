@@ -139,3 +139,30 @@
 .earn-tabs{display:flex;background:#f1f5f7;padding:4px;border-radius:8px;gap:2px}.earn-tabs button{border:0;padding:7px 12px;background:transparent;border-radius:6px;font-size:11px;color:#748b98;cursor:pointer}.earn-tabs button.selected{background:#fff;color:#173b4b;box-shadow:0 2px 5px #153c4e12;font-weight:600}
 .earn-state{display:inline-block;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;background:#eef2f5;color:#4f6673}.earn-state.green{background:#e3f3ea;color:#2f7a57}.earn-state.amber{background:#fff3df;color:#a56a28}.earn-state.red{background:#fbe7e4;color:#b15d5d}.earn-state.blue{background:#e6f0fa;color:#2f5f8c}.earn-state.grey{background:#f1f3f5;color:#8c989f}
 [data-theme="dark"] .earn-open{background:#101829}[data-theme="dark"] .earn-tabs{background:#1d2740}[data-theme="dark"] .earn-tabs button.selected{background:#141c30;color:#e6ebf2}
+
+/* Buyers page */
+.buy-head{margin-bottom:14px}.buy-bar{padding:12px 24px;border-bottom:1px solid #edf1f3;overflow-x:auto}.buy-search{max-width:340px}
+.buy-sub{display:flex;align-items:center;gap:3px;color:#8a9ba5;font-size:11px;margin-top:2px}.buy-sub-inline{color:#8a9ba5;font-size:11px}
+.buy-tip{font-size:12px;color:#6d5320;margin:10px 0 0}
+.users-table tr.clickable{cursor:pointer}.users-table tr.clickable:hover td{background:#f8fbfc}
+.user-cell{display:flex;align-items:center;gap:11px}.user-cell>div{display:flex;flex-direction:column}.user-cell strong{white-space:nowrap}
+.user-avatar{width:36px;height:36px;border-radius:50%;background:#e3eef3;color:#153d50;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
+.user-avatar.big{width:68px;height:68px;font-size:22px}
+.risk-badge{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;background:#eef2f5;color:#4f6673;white-space:nowrap}
+.risk-badge.red{background:#fbeaea;color:#b03b3b}.risk-badge.amber{background:#fff3dc;color:#9a6a12}.risk-badge.green{background:#e6f5ec;color:#2f7a57}.risk-badge.grey{background:#f0f2f4;color:#7c8a93}
+.user-hero{display:flex;align-items:center;gap:20px;padding:22px 24px;flex-wrap:wrap}.user-hero-main{flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px}.user-hero-main h2{margin:0;font-size:22px}
+.user-facts{display:flex;flex-wrap:wrap;gap:6px 18px;color:#4f6673;font-size:12px}.user-facts span{display:inline-flex;align-items:center;gap:5px}
+.user-risk{margin-top:16px;padding:16px 24px;border-left:5px solid #9fb0bb}.user-risk.red{border-left-color:#c94a4a;background:#fff8f8}.user-risk.amber{border-left-color:#e0a030;background:#fffcf4}.user-risk.green{border-left-color:#3d9a6a}
+.user-risk-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.user-risk-head>div:first-of-type{display:flex;flex-direction:column;flex:1;min-width:160px}.user-risk-head strong{font-size:15px}
+.user-risk.red .user-risk-head>svg{color:#c94a4a}.user-risk.amber .user-risk-head>svg{color:#d18f16}.user-risk.green .user-risk-head>svg{color:#3d9a6a}
+.user-rates{display:flex;gap:16px;font-size:12px;color:#4f6673}.user-rates b{font-size:16px;color:#183442}
+.user-risk ul{margin:12px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px}.user-risk li.high{color:#b03b3b;font-weight:600}
+.user-outcomes{display:flex;gap:8px;flex-wrap:wrap;padding:14px 24px 4px}.user-outcomes button{border:1px solid #dfe7ec;background:#fff;border-radius:20px;padding:6px 12px;font-size:12px;color:#4f6673;cursor:pointer}.user-outcomes button b{margin-left:4px;color:#183442}.user-outcomes button.on{background:#153d50;border-color:#153d50;color:#fff}.user-outcomes button.on b{color:#fff}
+.user-line-note{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;max-width:300px;white-space:normal}
+.user-lines .product-cell>div{display:flex;flex-direction:column;gap:2px}
+[data-theme="dark"] .users-table tr.clickable:hover td{background:#141e33}[data-theme="dark"] .user-avatar{background:#1d2740;color:#9fc3d6}
+[data-theme="dark"] .risk-badge{background:#1d2740;color:#9fb0c4}[data-theme="dark"] .risk-badge.red{background:#3a1c1f;color:#f0a3a3}[data-theme="dark"] .risk-badge.amber{background:#2b2512;color:#e8c77a}[data-theme="dark"] .risk-badge.green{background:#132a20;color:#8fd3ad}
+[data-theme="dark"] .user-facts,[data-theme="dark"] .user-rates{color:#9fb0c4}[data-theme="dark"] .user-rates b{color:#e6ebf2}
+[data-theme="dark"] .user-risk.red{background:#241417}[data-theme="dark"] .user-risk.amber{background:#221d10}[data-theme="dark"] .user-risk li.high{color:#f0a3a3}[data-theme="dark"] .buy-tip{color:#e8d6a6}
+[data-theme="dark"] .user-outcomes button{background:#101829;border-color:#28344d;color:#9fb0c4}[data-theme="dark"] .user-outcomes button b{color:#e6ebf2}[data-theme="dark"] .user-outcomes button.on{background:#2c5d78;border-color:#2c5d78;color:#fff}
+[data-theme="dark"] .buy-bar{border-bottom-color:#28344d}

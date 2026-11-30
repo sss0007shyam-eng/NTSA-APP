@@ -244,3 +244,32 @@
 [data-theme="dark"] .payout-chip,[data-theme="dark"] .payout-preview{background:#101829;border-color:#28344d}[data-theme="dark"] .payout-chip strong{color:#e6ebf2}
 [data-theme="dark"] .payout-note{background:#2b2512;border-color:#7a6528;color:#e8d6a6}[data-theme="dark"] .payout-note code{background:#1d2740}
 [data-theme="dark"] .payout-total{border-top-color:#9fb0c4!important}[data-theme="dark"] .payout-custom{background:#1d2740;color:#9fc3d6}[data-theme="dark"] .payout-pay-total{background:#132a20}
+
+/* Users page */
+.users-table tr.clickable{cursor:pointer}.users-table tr.clickable:hover td{background:#f8fbfc}
+.user-cell{display:flex;align-items:center;gap:11px}.user-cell>div{display:flex;flex-direction:column;gap:2px}.user-cell strong{white-space:nowrap}
+.user-avatar{width:36px;height:36px;border-radius:50%;background:#e3eef3;color:#153d50;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none;overflow:hidden}.user-avatar img{width:100%;height:100%;object-fit:cover}
+.user-avatar.big{width:68px;height:68px;font-size:22px}
+.user-flag{display:block;margin-top:3px;max-width:200px;white-space:normal;font-size:10px}
+.risk-badge{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;background:#eef2f5;color:#4f6673;white-space:nowrap}
+.risk-badge.red{background:#fbeaea;color:#b03b3b}.risk-badge.amber{background:#fff3dc;color:#9a6a12}.risk-badge.green{background:#e6f5ec;color:#2f7a57}.risk-badge.grey{background:#f0f2f4;color:#7c8a93}
+.user-hero{display:flex;align-items:center;gap:20px;padding:22px 24px;flex-wrap:wrap}.user-hero-main{flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px}.user-hero-main h2{margin:0;font-size:22px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.user-facts{display:flex;flex-wrap:wrap;gap:6px 18px;color:#4f6673;font-size:12px}.user-facts span{display:inline-flex;align-items:center;gap:5px}
+.user-risk{margin-top:16px;padding:16px 24px;border-left:5px solid #9fb0bb}.user-risk.red{border-left-color:#c94a4a;background:#fff8f8}.user-risk.amber{border-left-color:#e0a030;background:#fffcf4}.user-risk.green{border-left-color:#3d9a6a}
+.user-risk-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.user-risk-head>div:first-of-type{display:flex;flex-direction:column;flex:1;min-width:160px}.user-risk-head strong{font-size:15px}
+.user-risk.red .user-risk-head>svg{color:#c94a4a}.user-risk.amber .user-risk-head>svg{color:#d18f16}.user-risk.green .user-risk-head>svg{color:#3d9a6a}
+.user-rates{display:flex;gap:16px;font-size:12px;color:#4f6673}.user-rates b{font-size:16px;color:#183442}
+.user-risk ul{margin:12px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px}.user-risk li.high{color:#b03b3b;font-weight:600}.user-risk p{margin:10px 0 0}
+.user-stats{margin-top:16px}
+.user-outcomes{display:flex;gap:8px;flex-wrap:wrap;padding:14px 24px 4px}.user-outcomes button{border:1px solid #dfe7ec;background:#fff;border-radius:20px;padding:6px 12px;font-size:12px;color:#4f6673}.user-outcomes button b{margin-left:4px;color:#183442}.user-outcomes button.on{background:#153d50;border-color:#153d50;color:#fff}.user-outcomes button.on b{color:#fff}
+.user-line-note{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;max-width:300px;white-space:normal}
+.user-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:18px 24px}.user-card{border:1px solid #e5ebef;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;background:#fafcfd;font-size:12px}.user-card small{display:inline-flex;align-items:center;gap:4px}
+.user-stars{display:inline-flex;align-items:center;gap:3px;color:#c98a0b;font-weight:700}
+.user-lines .product-cell>div{display:flex;flex-direction:column;gap:2px}
+[data-theme="dark"] .users-table tr.clickable:hover td{background:#141e33}[data-theme="dark"] .user-avatar{background:#1d2740;color:#9fc3d6}
+[data-theme="dark"] .risk-badge{background:#1d2740;color:#9fb0c4}[data-theme="dark"] .risk-badge.red{background:#3a1c1f;color:#f0a3a3}[data-theme="dark"] .risk-badge.amber{background:#2b2512;color:#e8c77a}[data-theme="dark"] .risk-badge.green{background:#132a20;color:#8fd3ad}
+[data-theme="dark"] .user-facts,[data-theme="dark"] .user-rates{color:#9fb0c4}[data-theme="dark"] .user-rates b{color:#e6ebf2}
+[data-theme="dark"] .user-risk.red{background:#241417}[data-theme="dark"] .user-risk.amber{background:#221d10}[data-theme="dark"] .user-risk li.high{color:#f0a3a3}
+[data-theme="dark"] .user-outcomes button{background:#101829;border-color:#28344d;color:#9fb0c4}[data-theme="dark"] .user-outcomes button b{color:#e6ebf2}[data-theme="dark"] .user-outcomes button.on{background:#2c5d78;border-color:#2c5d78;color:#fff}
+[data-theme="dark"] .user-card{background:#101829;border-color:#28344d}
+.users-table .muted,.user-lines .muted,.user-hero .muted{margin:0}.users-table td{white-space:nowrap;padding-top:12px;padding-bottom:12px}.users-table td small{display:block}.users-table .user-flag{white-space:normal;margin-top:3px}
