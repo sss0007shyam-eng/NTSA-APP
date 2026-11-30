@@ -283,6 +283,7 @@ const Map<String, String> strings = {
   'w.percent_off': 'GIẢM {n}%',
   'w.banner_fallback_title': 'Sản phẩm tuyệt vời\nCuộc sống tốt hơn',
   'w.banner_fallback_button': 'Mua ngay',
+  'w.banner_sponsored': 'Được tài trợ',
   'w.stepper.address': 'Địa chỉ',
   'w.stepper.payment': 'Thanh toán',
   'w.stepper.review': 'Xác nhận',

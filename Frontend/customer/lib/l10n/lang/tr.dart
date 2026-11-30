@@ -283,6 +283,7 @@ const Map<String, String> strings = {
   'w.percent_off': '%{n} İNDİRİM',
   'w.banner_fallback_title': 'Harika Ürünler\nDaha İyi Yaşam',
   'w.banner_fallback_button': 'Alışverişe Başla',
+  'w.banner_sponsored': 'Sponsorlu',
   'w.stepper.address': 'Adres',
   'w.stepper.payment': 'Ödeme',
   'w.stepper.review': 'Gözden Geçir',

@@ -155,6 +155,7 @@ model Seller {
   devices SellerDevice[]
   loginChallenges SellerLoginChallenge[]
   verificationChecks VerificationCheck[]
+  promotions Promotion[]
   @@map("sellers")
 }
 // A browser or phone this seller has already signed in on, proved by a long
@@ -317,6 +318,11 @@ model Settings {
   // Who the admin calls or messages when an order runs late (the delivery
   // team's number). Set from the late-orders list itself.
   deliveryTeamPhone String?
+  // Paid product promotions (sponsored banners): default per-day rates for a
+  // photo and a video banner, and how long each banner stays on screen, as
+  // {photoPerDayPaise, videoPerDayPaise, defaultSeconds, tiers: [{minPerDayPaise, seconds}]}.
+  // Null means the defaults in lib/promotions.js.
+  promotionRates Json?
   updatedAt DateTime @updatedAt
   @@map("settings")
 }
@@ -420,6 +426,9 @@ model Banner {
   buttonText String @default("Shop Now")
   active Boolean @default(true)
   sortOrder Int @default(0)
+  // How long the banner stays on screen before the carousel swipes; null
+  // uses the promotions defaultSeconds.
+  displaySeconds Int?
   createdAt DateTime @default(now())
   @@map("banners")
 }
@@ -535,6 +544,10 @@ model Product {
   reviews Review[]
   wishlist Wishlist[]
   cart CartItem[]
+  promotions Promotion[]
+  // Per-product override of the promotion rates, {photoPerDayPaise?, videoPerDayPaise?}.
+  // Set only by the admin; null means the store-wide rates.
+  promotionRates Json?
   @@index([categoryId, active])
   @@index([sellerId, active])
   @@map("products")
@@ -832,4 +845,39 @@ model RefurbishedBrand {
   name String @unique
   createdAt DateTime @default(now())
   @@map("refurbished_brands")
+}
+
+// A seller's paid promotion: a banner (photo or short video) for one of their
+// products, shown in the app's home carousel from startsAt to endsAt once the
+// admin approves it. Price and on-screen seconds are frozen when it is created.
+model Promotion {
+  id String @id @default(cuid())
+  sellerId String
+  productId String
+  kind String // PHOTO | VIDEO
+  imageUrl String?
+  videoUrl String?
+  title String @default("")
+  startsAt DateTime
+  endsAt DateTime
+  days Int
+  perDayPaise Int
+  totalPaise Int
+  displaySeconds Int
+  status String @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAID | APPROVED | REJECTED | CANCELLED
+  paused Boolean @default(false)
+  razorpayOrderId String? @unique
+  paymentId String? @unique
+  paidVia String? // RAZORPAY | MANUAL
+  paidRef String?
+  paidAt DateTime?
+  rejectReason String?
+  approvedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@index([status, startsAt, endsAt])
+  @@index([sellerId, createdAt])
+  @@map("promotions")
 }

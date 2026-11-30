@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LayoutDashboard, Package, ShoppingBag, LogOut, Plus, ArrowUpRight, ChevronRight, Check, Menu, ShieldCheck, Wallet, Store, Search, BadgeCheck, Truck, Image, X, Percent, PackageCheck, BarChart3, PieChart, LifeBuoy, Settings as SettingsIcon, Eye, EyeOff, TrendingUp, Bell, AlertTriangle, Smartphone, Laptop, RotateCcw, IndianRupee, Users } from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingBag, LogOut, Plus, ArrowUpRight, ChevronRight, Check, Menu, ShieldCheck, Wallet, Store, Search, BadgeCheck, Truck, Image, X, Percent, PackageCheck, BarChart3, PieChart, LifeBuoy, Settings as SettingsIcon, Eye, EyeOff, TrendingUp, Bell, AlertTriangle, Smartphone, Laptop, RotateCcw, IndianRupee, Users, Megaphone } from 'lucide-react';
 import { api, money, paise, suggestCategory, deviceToken, rememberDevice } from './api';
 import { Button, Field, PasswordField, Badge, Empty, Modal, Stat, ProductImage, CONDITION_LABEL } from './ui';
 import { SellerEarningsPage } from './earnings';
 import { SellerBuyersPage } from './buyers';
+import { PromoteFlow, SellerPromotionsPage } from './promotions';
 import { ProductFormPage } from './components/product-form';
 import './style.css';
 
@@ -18,6 +19,15 @@ function holidayDates(me) {
   if (!me?.holidayStart) return null;
   const start = new Date(me.holidayStart).getTime();
   return { backBy: fmtDay(start + (me.holidayDays || 0) * DAY), hideOn: fmtDay(start + 3 * DAY) };
+}
+
+// Uploads one photo or video for this shop and returns its URL. Used by the
+// product form and by the Promote flow for banner artwork.
+// `purpose` 'banner' skips the NTSA logo stamp: promotion banners go out as the seller made them.
+async function uploadFile(kind, file, purpose) {
+  const form = new FormData(); form.append(kind === 'video' ? 'video' : 'image', file);
+  if (purpose === 'banner') { const banner = new FormData(); banner.append('file', file); return (await api('/seller/promotions/media', { method: 'POST', body: banner })).url; }
+  return (await api(`/seller/${kind === 'video' ? 'videos' : 'images'}`, { method: 'POST', body: form })).url;
 }
 
 /// The seller panel: its own site, signed into with the username and
@@ -41,6 +51,8 @@ function App() {
   const [me, setMe] = useState(null), [page, setPage] = useState(() => { try { return sessionStorage.getItem('ntsa-page') || 'Overview'; } catch { return 'Overview'; } }), [penalties, setPenalties] = useState([]), [tickets, setTickets] = useState([]);
   const [products, setProducts] = useState([]), [orders, setOrders] = useState([]), [summary, setSummary] = useState(null), [categories, setCategories] = useState([]), [refunds, setRefunds] = useState([]);
   const [error, setError] = useState(''), [toast, setToast] = useState(''), [busy, setBusy] = useState(false);
+  // The product being promoted (the Promote flow is open while this is set).
+  const [promote, setPromote] = useState(null);
   const [loading, setLoading] = useState(false), [modal, setModal] = useState(null), [query, setQuery] = useState(''), [mobileNav, setMobileNav] = useState(false);
   const [cancelOrderId, setCancelOrderId] = useState(null);
   const [holidayOpen, setHolidayOpen] = useState(false), [holidayDays, setHolidayDays] = useState(2);
@@ -105,7 +117,7 @@ function App() {
   // yet -- NTSA's own stock never shows up here, only ever the seller's own.
   const toPack = orders.filter(o => o.status === 'PLACED' && !o.packedAt);
   // Overview is always on; the admin can hide any of the rest from the Pages screen.
-  const allNav = [['Overview', LayoutDashboard, 'overview'], ['My products', Package, 'products'], ['My orders', ShoppingBag, 'orders'], ['Earnings', IndianRupee, 'earnings'], ['Buyers', Users, 'buyers'], ['Returns', RotateCcw, 'returns'], ['To pack', PackageCheck, 'topack'], ['Support', LifeBuoy, 'support'], ['Settings', SettingsIcon, 'settings']];
+  const allNav = [['Overview', LayoutDashboard, 'overview'], ['My products', Package, 'products'], ['My orders', ShoppingBag, 'orders'], ['Earnings', IndianRupee, 'earnings'], ['Buyers', Users, 'buyers'], ['Promotions', Megaphone, 'promotions'], ['Returns', RotateCcw, 'returns'], ['To pack', PackageCheck, 'topack'], ['Support', LifeBuoy, 'support'], ['Settings', SettingsIcon, 'settings']];
   const nav = allNav.filter(([, , key]) => key === 'overview' || !hiddenPages.includes(key));
   const unreadCount = notifs.filter(n => !n.readAt).length;
   // Jump to the order a notification is about, if it's one of this shop's lines.
@@ -264,6 +276,7 @@ function App() {
                 <td><Badge>{p.active === false ? 'Disabled' : 'Active'}</Badge></td>
                 <td><div className="row-actions">
                   <button onClick={() => setModal({ data: p })}>Edit</button>
+                  <button onClick={() => setPromote(p)}><Megaphone size={14}/>Promote</button>
                   {p.active === false
                     ? <button disabled={busy} onClick={() => action(() => api(`/seller/products/${p.id}/visibility`, { method: 'POST', body: { active: true } }), `“${p.name}” is back on the shop`)}><Eye size={14}/>Show</button>
                     : <button disabled={busy} onClick={() => action(() => api(`/seller/products/${p.id}/visibility`, { method: 'POST', body: { active: false } }), `“${p.name}” hidden from shoppers`)}><EyeOff size={14}/>Hide</button>}
@@ -282,6 +295,7 @@ function App() {
 
           {page === 'Earnings' && <SellerEarningsPage/>}
           {page === 'Buyers' && <SellerBuyersPage/>}
+          {page === 'Promotions' && <SellerPromotionsPage onToast={setToast} onGoProducts={() => go('My products')}/>}
           {page === 'Returns' && <SellerReturnsPage refunds={refunds} pending={pendingReturns} onRefresh={load}/>}
 
           {page === 'To pack' && <section className="panel">
@@ -306,9 +320,10 @@ function App() {
         <footer>NTSA <span>·</span> Seller panel<span className="footer-right">Your shop, your customers</span></footer>
       </main>
     </div>
+    {promote && <PromoteFlow product={promote} upload={uploadFile} onClose={() => setPromote(null)} onDone={message => { setPromote(null); setToast(message); go('Promotions'); }}/>}
     {toast && <div role="status" className="toast"><Check size={18}/>{toast}</div>}
     {modal && <ProductFormPage mode="seller" data={modal.data} categories={categories} busy={busy} error={error} refurbishedBrands={refurbishedBrands} suggestCategory={suggestCategory}
-      upload={async (kind, file) => { const form = new FormData(); form.append(kind === 'video' ? 'video' : 'image', file); return (await api(`/seller/${kind === 'video' ? 'videos' : 'images'}`, { method: 'POST', body: form })).url; }}
+      upload={uploadFile}
       onCancel={() => { setModal(null); setError(''); }}
       onSubmit={body => action(() => api(`/seller/products${modal.data ? `/${modal.data.id}` : ''}`, { method: modal.data ? 'PUT' : 'POST', body }), modal.data ? 'Product updated' : 'Product added')}/>}
     {cancelOrderId && <Modal title="Cancel this order?" close={() => !busy && setCancelOrderId(null)}>

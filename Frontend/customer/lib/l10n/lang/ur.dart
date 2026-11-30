@@ -283,6 +283,7 @@ const Map<String, String> strings = {
   'w.percent_off': '{n}% چھوٹ',
   'w.banner_fallback_title': 'بہترین مصنوعات\nبہتر زندگی',
   'w.banner_fallback_button': 'ابھی خریدیں',
+  'w.banner_sponsored': 'سپانسرڈ',
   'w.stepper.address': 'پتہ',
   'w.stepper.payment': 'ادائیگی',
   'w.stepper.review': 'جائزہ',

@@ -79,6 +79,7 @@ const Map<String, String> enShop = {
   'w.percent_off': '{n}% OFF',
   'w.banner_fallback_title': 'Great Products\nBetter Living',
   'w.banner_fallback_button': 'Shop Now',
+  'w.banner_sponsored': 'Sponsored',
   'w.stepper.address': 'Address',
   'w.stepper.payment': 'Payment',
   'w.stepper.review': 'Review',

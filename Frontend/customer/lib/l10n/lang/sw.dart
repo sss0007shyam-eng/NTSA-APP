@@ -283,6 +283,7 @@ const Map<String, String> strings = {
   'w.percent_off': 'PUNGUZO {n}%',
   'w.banner_fallback_title': 'Bidhaa Bora\nMaisha Bora',
   'w.banner_fallback_button': 'Nunua Sasa',
+  'w.banner_sponsored': 'Imedhaminiwa',
   'w.stepper.address': 'Anwani',
   'w.stepper.payment': 'Malipo',
   'w.stepper.review': 'Kagua',

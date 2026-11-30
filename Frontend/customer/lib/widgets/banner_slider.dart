@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../core/app_colors.dart';
 import '../models/banner.dart';
 import 'app_network_image.dart';
 import '../l10n/tr.dart';
+import '../screens/products/product_details_screen.dart';
 
 /// The Home screen's top banner -- swipeable when the admin has configured
 /// more than one (GET /banners). Falls back to a default look if the admin
 /// hasn't set anything up yet, so Home never looks broken.
+///
+/// Each slide stays up for its own [AppBanner.displaySeconds], then the
+/// slider moves to the next one (a one-shot timer restarted on every page
+/// change, held while the shopper is dragging).
 class BannerSlider extends StatefulWidget {
   const BannerSlider({super.key, required this.banners, required this.onShopNow});
 
@@ -25,6 +32,8 @@ class _BannerSliderState extends State<BannerSlider> {
   // exactly that image's own shape -- no cropping, no leftover background
   // showing at the sides. Reasonable default while a size hasn't loaded yet.
   double _aspectRatio = 2.3;
+  Timer? _advance;
+  bool _dragging = false;
 
   AppBanner get _fallback => AppBanner(title: context.tr('w.banner_fallback_title'), backgroundColor: AppColors.navy, buttonText: context.tr('w.banner_fallback_button'));
 
@@ -33,7 +42,11 @@ class _BannerSliderState extends State<BannerSlider> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure(_banners.first));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _measure(_banners.first);
+      _schedule();
+    });
   }
 
   @override
@@ -45,14 +58,50 @@ class _BannerSliderState extends State<BannerSlider> {
       if (_controller.hasClients) _controller.jumpToPage(0);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _measure(_banners[_page.clamp(0, _banners.length - 1)]);
+      if (!mounted) return;
+      _measure(_banners[_page.clamp(0, _banners.length - 1)]);
+      _schedule();
     });
   }
 
   @override
   void dispose() {
+    _advance?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  /// Starts the countdown for the slide on screen. A video slide gets the
+  /// same countdown: a clip still running when it ends is simply left.
+  void _schedule() {
+    _advance?.cancel();
+    _advance = null;
+    final banners = _banners;
+    if (!mounted || _dragging || banners.length < 2) return;
+    final banner = banners[_page.clamp(0, banners.length - 1)];
+    _advance = Timer(Duration(seconds: banner.displaySeconds.clamp(1, 30)), _next);
+  }
+
+  void _next() {
+    if (!mounted || _dragging || !_controller.hasClients) return;
+    final next = (_page + 1) % _banners.length;
+    _controller.animateToPage(next, duration: const Duration(milliseconds: 450), curve: Curves.easeInOut);
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _dragging = true;
+      _advance?.cancel();
+    } else if (n is ScrollEndNotification && _dragging) {
+      _dragging = false;
+      _schedule();
+    }
+    return false;
+  }
+
+  void _openProduct(String productId) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductDetailsScreen(productId: productId)));
   }
 
   void _measure(AppBanner banner) {
@@ -84,24 +133,31 @@ class _BannerSliderState extends State<BannerSlider> {
       children: [
         AspectRatio(
           aspectRatio: _aspectRatio,
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: banners.length,
-            onPageChanged: (i) {
-              setState(() => _page = i);
-              _measure(banners[i]);
-            },
-            itemBuilder: (context, i) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _BannerCard(
-                banner: banners[i],
-                onShopNow: widget.onShopNow,
-                // Only the banner on screen plays; the neighbours PageView
-                // builds ahead stay paused.
-                playing: i == _page,
-                onRatio: (ratio) {
-                  if (mounted && i == _page) setState(() => _aspectRatio = ratio.clamp(1.4, 3.2));
-                },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: banners.length,
+              onPageChanged: (i) {
+                setState(() => _page = i);
+                _measure(banners[i]);
+                _schedule();
+              },
+              itemBuilder: (context, i) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _BannerCard(
+                  banner: banners[i],
+                  // A sponsored banner opens the product it promotes; admin
+                  // banners keep the plain "Shop Now" behaviour.
+                  onShopNow: banners[i].sponsored && banners[i].productId != null ? () => _openProduct(banners[i].productId!) : widget.onShopNow,
+                  onTap: banners[i].sponsored && banners[i].productId != null ? () => _openProduct(banners[i].productId!) : null,
+                  // Only the banner on screen plays; the neighbours PageView
+                  // builds ahead stay paused.
+                  playing: i == _page,
+                  onRatio: (ratio) {
+                    if (mounted && i == _page) setState(() => _aspectRatio = ratio.clamp(1.4, 3.2));
+                  },
+                ),
               ),
             ),
           ),
@@ -110,13 +166,16 @@ class _BannerSliderState extends State<BannerSlider> {
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(banners.length, (i) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: i == _page ? 18 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: i == _page ? AppColors.orange : AppColors.border, borderRadius: BorderRadius.circular(4)),
-                )),
+            children: List.generate(
+              banners.length,
+              (i) => AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _page ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(color: i == _page ? AppColors.orange : AppColors.border, borderRadius: BorderRadius.circular(4)),
+              ),
+            ),
           ),
         ],
       ],
@@ -125,15 +184,18 @@ class _BannerSliderState extends State<BannerSlider> {
 }
 
 class _BannerCard extends StatelessWidget {
-  const _BannerCard({required this.banner, required this.onShopNow, this.playing = true, this.onRatio});
+  const _BannerCard({required this.banner, required this.onShopNow, this.onTap, this.playing = true, this.onRatio});
   final AppBanner banner;
   final VoidCallback onShopNow;
+
+  /// Set only for sponsored banners: the whole card opens the product.
+  final VoidCallback? onTap;
   final bool playing;
   final ValueChanged<double>? onRatio;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
+    final card = ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: Container(
         // No padding here -- it must not inset the image layer below, or a
@@ -169,10 +231,20 @@ class _BannerCard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(banner.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700, height: 1.25)),
+                              Text(
+                                banner.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700, height: 1.25),
+                              ),
                               if (banner.subtitle != null) ...[
                                 const SizedBox(height: 4),
-                                Text(banner.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                                Text(
+                                  banner.subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                ),
                               ],
                               const SizedBox(height: 12),
                               ElevatedButton(
@@ -197,16 +269,31 @@ class _BannerCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (banner.sponsored)
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(20)),
+                  child: Text(
+                    context.tr('w.banner_sponsored'),
+                    style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600, letterSpacing: 0.2),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
+    final tap = onTap;
+    if (tap == null) return card;
+    return GestureDetector(onTap: tap, behavior: HitTestBehavior.opaque, child: card);
   }
 }
 
-
-/// The clip behind a banner: muted, looping, and started only while its page
-/// is the one on screen. The poster image fills the card until the first
+/// The clip behind a banner: muted, played once (no loop), started from the
+/// beginning each time its page comes on screen and paused when it leaves. The poster image fills the card until the first
 /// frame is ready, and a clip that will not load simply leaves the poster.
 class _BannerVideo extends StatefulWidget {
   const _BannerVideo({required this.url, this.poster, required this.playing, this.onRatio});
@@ -235,10 +322,11 @@ class _BannerVideoState extends State<_BannerVideo> {
     _controller = controller;
     try {
       await controller.initialize();
-      await controller.setLooping(true);
+      await controller.setLooping(false);
       // Autoplay with sound would be rude, and browsers block it outright.
       await controller.setVolume(0);
-      if (!mounted) return;
+      // A newer clip (or dispose) has already taken over and disposed this one.
+      if (!mounted || _controller != controller) return;
       setState(() => _ready = true);
       final size = controller.value.size;
       if (size.height > 0) widget.onRatio?.call(size.width / size.height);
@@ -261,7 +349,14 @@ class _BannerVideoState extends State<_BannerVideo> {
     }
     final controller = _controller;
     if (!_ready || controller == null) return;
-    widget.playing ? controller.play() : controller.pause();
+    if (widget.playing == old.playing) return;
+    if (widget.playing) {
+      controller.seekTo(Duration.zero).then((_) {
+        if (mounted && widget.playing && _controller == controller) controller.play();
+      });
+    } else {
+      controller.pause();
+    }
   }
 
   @override
@@ -274,19 +369,13 @@ class _BannerVideoState extends State<_BannerVideo> {
   Widget build(BuildContext context) {
     final controller = _controller;
     if (!_ready || controller == null) {
-      return widget.poster != null
-          ? AppNetworkImage(widget.poster!, fit: BoxFit.cover, error: const SizedBox.shrink())
-          : const SizedBox.shrink();
+      return widget.poster != null ? AppNetworkImage(widget.poster!, fit: BoxFit.cover, error: const SizedBox.shrink()) : const SizedBox.shrink();
     }
     // The card is already sized to the clip's own shape, so cover fills it.
     return FittedBox(
       fit: BoxFit.cover,
       clipBehavior: Clip.hardEdge,
-      child: SizedBox(
-        width: controller.value.size.width,
-        height: controller.value.size.height,
-        child: VideoPlayer(controller),
-      ),
+      child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)),
     );
   }
 }

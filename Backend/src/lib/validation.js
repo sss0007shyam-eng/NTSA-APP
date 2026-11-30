@@ -257,7 +257,36 @@ export const bannerSchema = z.object({
   buttonText: z.string().trim().min(1).max(30).default('Shop Now'),
   active: z.boolean().default(true),
   sortOrder: z.number().int().min(0).max(1000).default(0),
+  // Seconds on screen before the carousel swipes; null uses the promotions default.
+  displaySeconds: z.number().int().min(1).max(30).nullable().optional(),
 });
+// ---- Paid product promotions (sponsored banners) ----
+const ratePaise = z.number().int().min(100).max(100000000);
+const displaySeconds = z.number().int().min(1).max(30);
+export const promotionCreateSchema = z.object({
+  productId: z.string().min(1).max(60),
+  kind: z.enum(['PHOTO', 'VIDEO']),
+  imageUrl: imageUrlSchema.nullable().optional(),
+  videoUrl: mediaUrlSchema.nullable().optional(),
+  title: z.string().trim().max(60).default(''),
+  startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'Pick a start date'),
+  days: z.coerce.number().int().min(1).max(90),
+}).refine(v => v.kind !== 'PHOTO' || v.imageUrl, { message: 'Upload a banner photo', path: ['imageUrl'] })
+  .refine(v => v.kind !== 'VIDEO' || v.videoUrl, { message: 'Upload a banner video', path: ['videoUrl'] });
+export const promotionRatesSchema = z.object({
+  photoPerDayPaise: ratePaise,
+  videoPerDayPaise: ratePaise,
+  defaultSeconds: displaySeconds,
+  tiers: z.array(z.object({ minPerDayPaise: z.number().int().min(0).max(100000000), seconds: displaySeconds })).max(10),
+});
+export const productPromotionRatesSchema = z.object({
+  photoPerDayPaise: ratePaise.nullable().optional(),
+  videoPerDayPaise: ratePaise.nullable().optional(),
+});
+export const promotionApproveSchema = z.object({ displaySeconds: displaySeconds.optional() });
+export const promotionUpdateSchema = z.object({ displaySeconds: displaySeconds.optional(), paused: z.boolean().optional() });
+export const promotionMarkPaidSchema = z.object({ via: z.literal('MANUAL').default('MANUAL'), ref: z.string().trim().min(1).max(80) });
+export const promotionRejectSchema = z.object({ reason: z.string().trim().min(1).max(300) });
 // Coupon codes are matched case-insensitively but stored uppercase.
 const couponCode = z.string().trim().toUpperCase().min(3).max(30).regex(/^[A-Z0-9]+$/, 'Only letters and numbers');
 export const couponSchema = z.object({

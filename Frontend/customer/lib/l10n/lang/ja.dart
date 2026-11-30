@@ -283,6 +283,7 @@ const Map<String, String> strings = {
   'w.percent_off': '{n}%オフ',
   'w.banner_fallback_title': 'すてきな商品で\nより良い暮らしを',
   'w.banner_fallback_button': '今すぐ買う',
+  'w.banner_sponsored': 'スポンサー',
   'w.stepper.address': 'お届け先',
   'w.stepper.payment': 'お支払い',
   'w.stepper.review': '確認',

@@ -6,7 +6,7 @@ import { randomInt, timingSafeEqual } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { db, atomic } from './db.js';
 import { config } from './config.js';
-import { z, productSchema, addressSchema, vendorCreateSchema, vendorUpdateSchema, vendorPasswordSchema, vendorMessageSchema, bannerSchema, reviewSchema, adminReviewSchema, couponSchema, staffCreateSchema, staffUpdateSchema, sellerApplicationSchema, sellerApproveSchema, sellerUpdateSchema, sellerCreateSchema, sellerPayoutSchema, payoutTermsSchema, productPayoutTermsSchema, payoutMarkSchema, sellerDeviceLoginSchema, sellerOtpSchema, blockedPincodeSchema, deliveryRuleSchema, courierPartnerSchema, courierPartnerUpdateSchema, settingsSchema, invoiceExtrasSchema, panelPagesSchema, blockedAreaSchema, shopQuerySchema, gstNumberSchema, verificationKindSchema } from './lib/validation.js';
+import { z, productSchema, addressSchema, vendorCreateSchema, vendorUpdateSchema, vendorPasswordSchema, vendorMessageSchema, bannerSchema, reviewSchema, adminReviewSchema, couponSchema, staffCreateSchema, staffUpdateSchema, sellerApplicationSchema, sellerApproveSchema, sellerUpdateSchema, sellerCreateSchema, sellerPayoutSchema, payoutTermsSchema, productPayoutTermsSchema, payoutMarkSchema, sellerDeviceLoginSchema, sellerOtpSchema, blockedPincodeSchema, deliveryRuleSchema, courierPartnerSchema, courierPartnerUpdateSchema, settingsSchema, invoiceExtrasSchema, panelPagesSchema, blockedAreaSchema, shopQuerySchema, gstNumberSchema, verificationKindSchema, promotionCreateSchema, promotionRatesSchema, productPromotionRatesSchema, promotionApproveSchema, promotionUpdateSchema, promotionMarkPaidSchema, promotionRejectSchema } from './lib/validation.js';
 import { requireThat, holidayGraceCutoff, HttpError, moneyReturned, refundAccepted } from './lib/rules.js';
 import { rankByImage, visualSearchEnabled } from './services/visualSearch.js';
 import { interpretQuery, searchTerms, describeQuery, pickResults } from './lib/shopQuery.js';
@@ -17,7 +17,7 @@ import { knownDevice, registerDevice, startOtpChallenge, completeOtpChallenge, d
 import { recordShipmentEvent, normalizeStatus } from './services/shipping.js';
 import { trackingLinkFor, matchCourier, courierPartnerJoin } from './lib/courier.js';
 import { uploadImage, uploadAttachment } from './services/storage.js';
-import { gateway, validSignature, routeConfigured, transferToSeller } from './services/payments.js';
+import { gateway, gatewayConfigured, validSignature, routeConfigured, transferToSeller } from './services/payments.js';
 import { DEFAULT_TERMS, resolveTerms, breakdown, linePayout, payoutState } from './lib/payout.js';
 import { checkout, ownedOrder, publicOrder, orderInclude, ownerWhere, changeStatus, cancelOrder, CANCELLABLE_BY_BUYER, deliveryCode, deliver, requestRefund, reviewRefund, payoutRefund, assertDeliverable } from './services/orders.js';
 import { streamInvoice, invoiceNumberFor } from './services/invoice.js';
@@ -25,6 +25,7 @@ import { adminBuyerList, adminBuyerProfile, sellerBuyerList, sellerBuyerProfile 
 import { verifyGstin, verifyAadhaar, gstProviderConfigured, aadhaarProviderConfigured } from './services/verification.js';
 import { isVerifiedOutcome } from './lib/verification.js';
 import { isRefurbishedBrand } from './lib/refurbished.js';
+import { storeRates, ratesFor, quote, isLive, promotionWindow, todayInIndia } from './lib/promotions.js';
 export const router = Router();
 const admin = roles('ADMIN'), customer = roles('CUSTOMER'), buyer = roles('CUSTOMER', 'VENDOR');
 // Panel staff: packing sees the orders to pack, sales signs up new sellers.
@@ -125,7 +126,31 @@ router.post('/auth/demo', loginLimiter, async (req, res) => {
   res.json(await customerSession({ uid, name: '', phone_number: phone }));
 });
 router.get('/categories', async (req, res) => res.json(await db.category.findMany({ orderBy: { name: 'asc' } })));
-router.get('/banners', async (req, res) => res.json(await db.banner.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } })));
+// The home carousel: the admin's own banners first, then sellers' paid
+// promotions that are live right now (highest per-day price first). Every
+// item says how many seconds it stays on screen; old app versions ignore the
+// new fields and keep working.
+router.get('/banners', async (req, res) => {
+  const now = new Date();
+  const [own, promotions, rates] = await Promise.all([
+    db.banner.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
+    db.promotion.findMany({
+      where: { status: 'APPROVED', paused: false, startsAt: { lte: now }, endsAt: { gt: now }, product: { active: true }, seller: { enabled: true, deleted: false } },
+      include: { product: { select: { name: true } }, seller: { select: { shopName: true } } },
+      orderBy: [{ perDayPaise: 'desc' }, { approvedAt: 'asc' }],
+    }),
+    db.settings.findUnique({ where: { id: 'singleton' }, select: { promotionRates: true } }),
+  ]);
+  const { defaultSeconds } = storeRates(rates?.promotionRates);
+  res.json([
+    ...own.map(b => ({ ...b, displaySeconds: b.displaySeconds ?? defaultSeconds, productId: null, sponsored: false })),
+    ...promotions.map(p => ({
+      id: p.id, title: p.title || p.product.name, subtitle: null, imageUrl: p.imageUrl, videoUrl: p.videoUrl,
+      backgroundColor: null, buttonText: 'Shop Now', active: true, sortOrder: 0, createdAt: p.approvedAt ?? p.createdAt,
+      displaySeconds: p.displaySeconds, productId: p.productId, sponsored: true, sellerName: p.seller.shopName,
+    })),
+  ]);
+});
 // A product is on the storefront if it's NTSA's own, its seller isn't away,
 // or its seller only just went away (within the 3-day grace). Past the grace,
 // an unreturned seller's products drop off until they come back.
@@ -1927,3 +1952,167 @@ router.post('/seller/support/:id/rate', seller, async (req, res) => {
 router.post('/seller/images', seller, multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('image'), async (req, res) => res.status(201).json(await uploadImage(req.file, { watermark: req.actor.account.watermark !== false })));
 // A short product clip (3-5s). Same size cap as the wholesale-chat videos.
 router.post('/seller/videos', seller, multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } }).single('video'), async (req, res) => res.status(201).json(await uploadAttachment(req.file)));
+// ---- Paid product promotions (sponsored banners) ----
+// A seller pays per day to show a banner (photo or short clip) of one of
+// their products in the app's home carousel. The admin sets the rates,
+// approves each paid request, and can pause one or change its seconds on
+// screen. Price and seconds are frozen on the promotion when it is created.
+const promotionProduct = { select: { id: true, name: true, images: true } };
+const withLive = p => ({ ...p, live: isLive(p) });
+async function promotionStoreRates() { return (await db.settings.findUnique({ where: { id: 'singleton' }, select: { promotionRates: true } }))?.promotionRates ?? null; }
+// The seller's own promotion, or a 404 for anyone else's.
+async function ownPromotion(req) {
+  const promotion = await db.promotion.findFirst({ where: { id: req.params.id, sellerId: req.actor.id } });
+  requireThat(promotion, 404, 'Promotion not found');
+  return promotion;
+}
+async function promotableProduct(sellerId, productId) {
+  const product = await db.product.findFirst({ where: { id: productId, sellerId, active: true }, select: { id: true, name: true, images: true, promotionRates: true } });
+  requireThat(product, 404, 'Pick one of your own products that is on sale');
+  return product;
+}
+router.get('/seller/promotions/quote', seller, async (req, res) => {
+  const q = z.object({ productId: z.string().min(1).max(60), kind: z.enum(['PHOTO', 'VIDEO']), days: z.coerce.number().int().min(1).max(90) }).parse(req.query);
+  const product = await promotableProduct(req.actor.id, q.productId);
+  const rates = ratesFor(await promotionStoreRates(), product.promotionRates);
+  res.json({ ...quote(q.kind, q.days, rates), days: q.days, rates: { photoPerDayPaise: rates.photoPerDayPaise, videoPerDayPaise: rates.videoPerDayPaise }, onlinePayment: gatewayConfigured() });
+});
+router.get('/seller/promotions', seller, async (req, res) => res.json((await db.promotion.findMany({
+  where: { sellerId: req.actor.id }, include: { product: promotionProduct }, orderBy: { createdAt: 'desc' }, take: 500,
+})).map(withLive)));
+router.post('/seller/promotions', seller, async (req, res) => {
+  const data = promotionCreateSchema.parse(req.body);
+  const product = await promotableProduct(req.actor.id, data.productId);
+  let span;
+  try { span = promotionWindow(data.startsAt, data.days); } catch (e) { throw new HttpError(400, e.message); }
+  requireThat(span.date >= todayInIndia(), 400, 'The start date must be today or later');
+  const price = quote(data.kind, data.days, ratesFor(await promotionStoreRates(), product.promotionRates));
+  const promotion = await db.promotion.create({ data: {
+    sellerId: req.actor.id, productId: product.id, kind: data.kind,
+    imageUrl: data.imageUrl || null, videoUrl: data.kind === 'VIDEO' ? data.videoUrl : null, title: data.title,
+    startsAt: span.startsAt, endsAt: span.endsAt, days: data.days, ...price,
+  }, include: { product: promotionProduct } });
+  res.status(201).json(withLive(promotion));
+});
+router.post('/seller/promotions/:id/pay', seller, async (req, res) => {
+  const promotion = await ownPromotion(req);
+  requireThat(promotion.status === 'PENDING_PAYMENT', 400, 'This promotion is not waiting for payment');
+  // Answered here, not thrown: the error handler hides every 5xx message.
+  if (!gatewayConfigured()) return res.status(503).json({ error: "Online payment isn't set up yet. NTSA will share payment details; your request is saved.", code: 'PAYMENT_NOT_CONFIGURED' });
+  // Reuse one gateway order per promotion so a double click doesn't make two.
+  const result = await atomic(async tx => {
+    const current = await tx.promotion.findUnique({ where: { id: promotion.id } });
+    requireThat(current.status === 'PENDING_PAYMENT', 409, 'This promotion is not waiting for payment');
+    if (current.razorpayOrderId) return current;
+    const order = await gateway().orders.create({ amount: current.totalPaise, currency: 'INR', receipt: current.id, notes: { promotionId: current.id, sellerId: current.sellerId } });
+    return tx.promotion.update({ where: { id: current.id }, data: { razorpayOrderId: order.id } });
+  });
+  res.json({ razorpayOrderId: result.razorpayOrderId, amountPaise: result.totalPaise, keyId: process.env.RAZORPAY_KEY_ID, name: 'NTSA', description: `Promotion: ${result.days} day${result.days === 1 ? '' : 's'} (${result.kind === 'VIDEO' ? 'video' : 'photo'} banner)` });
+});
+router.post('/seller/promotions/:id/verify', seller, async (req, res) => {
+  const data = z.object({ razorpay_order_id: z.string().max(100), razorpay_payment_id: z.string().max(100), razorpay_signature: z.string().max(128) }).parse(req.body);
+  const promotion = await ownPromotion(req);
+  if (promotion.paymentId === data.razorpay_payment_id) return res.json(withLive(await db.promotion.findUnique({ where: { id: promotion.id }, include: { product: promotionProduct } })));
+  requireThat(promotion.razorpayOrderId && promotion.razorpayOrderId === data.razorpay_order_id
+    && validSignature(promotion.razorpayOrderId, data.razorpay_payment_id, data.razorpay_signature, process.env.RAZORPAY_KEY_SECRET || ''), 400, 'Invalid payment signature');
+  const payment = await gateway().payments.fetch(data.razorpay_payment_id);
+  requireThat(payment.order_id === promotion.razorpayOrderId && Number(payment.amount) === promotion.totalPaise && payment.currency === 'INR' && payment.status === 'captured', 400, 'Payment has not been captured for this promotion');
+  const paid = await atomic(async tx => {
+    const current = await tx.promotion.findUnique({ where: { id: promotion.id } });
+    if (current.paymentId === data.razorpay_payment_id) return null;
+    requireThat(current.status === 'PENDING_PAYMENT', 409, 'This promotion is no longer waiting for payment. Contact NTSA support.');
+    return tx.promotion.update({ where: { id: current.id }, data: { status: 'PAID', paidVia: 'RAZORPAY', paymentId: data.razorpay_payment_id, paidRef: data.razorpay_payment_id, paidAt: new Date() } });
+  });
+  if (paid) await notify('ADMIN', 'PROMOTION_PAID', 'Promotion paid — approve it', `${req.actor.account.shopName} paid ₹${(paid.totalPaise / 100).toFixed(2)} for a ${paid.days}-day ${paid.kind === 'VIDEO' ? 'video' : 'photo'} banner. Check it and approve it to put it live.`, paid.id);
+  res.json(withLive(await db.promotion.findUnique({ where: { id: promotion.id }, include: { product: promotionProduct } })));
+});
+router.post('/seller/promotions/:id/cancel', seller, async (req, res) => {
+  const promotion = await ownPromotion(req);
+  const changed = await db.promotion.updateMany({ where: { id: promotion.id, status: 'PENDING_PAYMENT' }, data: { status: 'CANCELLED' } });
+  requireThat(changed.count === 1, 400, 'Only a promotion that is not paid yet can be cancelled');
+  res.json(withLive(await db.promotion.findUnique({ where: { id: promotion.id }, include: { product: promotionProduct } })));
+});
+// The banner photo or clip, uploaded as `file`. Never watermarked: it is the
+// seller's own artwork. Photos up to 5 MB, videos up to 50 MB.
+const promotionMediaUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1 } }).single('file');
+router.post('/seller/promotions/media', seller, (req, res, next) => promotionMediaUpload(req, res, error => next(
+  error?.code === 'LIMIT_FILE_SIZE' ? new HttpError(400, 'A banner video can be at most 50 MB') : error,
+)), async (req, res) => {
+  requireThat(req.file, 400, 'Attach a photo or a video');
+  if (req.file.mimetype.startsWith('image/')) {
+    requireThat(req.file.size <= 5 * 1024 * 1024, 413, 'A banner photo can be at most 5 MB');
+    return res.status(201).json({ ...await uploadImage(req.file), kind: 'IMAGE' });
+  }
+  res.status(201).json(await uploadAttachment(req.file));
+});
+
+// Admin side (guarded by `router.use('/admin', admin)` above).
+const promotionAdminInclude = { product: promotionProduct, seller: { select: { id: true, shopName: true } } };
+async function adminPromotion(id) {
+  const promotion = await db.promotion.findUnique({ where: { id }, include: promotionAdminInclude });
+  requireThat(promotion, 404, 'Promotion not found');
+  return promotion;
+}
+router.get('/admin/promotions', async (req, res) => res.json((await db.promotion.findMany({
+  include: promotionAdminInclude, orderBy: { createdAt: 'desc' }, take: 1000,
+})).map(withLive)));
+router.get('/admin/promotions/settings', async (req, res) => res.json(storeRates(await promotionStoreRates())));
+router.put('/admin/promotions/settings', async (req, res) => {
+  const rates = storeRates(promotionRatesSchema.parse(req.body));
+  await db.settings.upsert({ where: { id: 'singleton' }, update: { promotionRates: rates }, create: { id: 'singleton', promotionRates: rates } });
+  res.json(rates);
+});
+router.get('/admin/promotions/product-rates', async (req, res) => res.json(await db.product.findMany({
+  where: { sellerId: { not: null }, active: true },
+  select: { id: true, name: true, images: true, promotionRates: true, seller: { select: { shopName: true } } },
+  orderBy: { name: 'asc' }, take: 2000,
+})));
+router.put('/admin/promotions/products/:productId/rates', async (req, res) => {
+  const data = productPromotionRatesSchema.parse(req.body);
+  const product = await db.product.findUnique({ where: { id: req.params.productId }, select: { promotionRates: true } });
+  requireThat(product, 404, 'Product not found');
+  const next = { ...(product.promotionRates && typeof product.promotionRates === 'object' ? product.promotionRates : {}) };
+  for (const key of ['photoPerDayPaise', 'videoPerDayPaise']) {
+    if (data[key] === null) delete next[key];
+    else if (data[key] !== undefined) next[key] = data[key];
+  }
+  res.json(await db.product.update({
+    where: { id: req.params.productId },
+    data: { promotionRates: Object.keys(next).length ? next : Prisma.DbNull },
+    select: { id: true, promotionRates: true },
+  }));
+});
+// Paid outside the app (UPI, bank transfer, cash): the admin records the reference.
+router.post('/admin/promotions/:id/mark-paid', async (req, res) => {
+  const { ref } = promotionMarkPaidSchema.parse(req.body);
+  const changed = await db.promotion.updateMany({ where: { id: req.params.id, status: 'PENDING_PAYMENT' }, data: { status: 'PAID', paidVia: 'MANUAL', paidRef: ref, paidAt: new Date() } });
+  requireThat(changed.count === 1, 400, 'Only a promotion waiting for payment can be marked paid');
+  res.json(withLive(await adminPromotion(req.params.id)));
+});
+router.post('/admin/promotions/:id/approve', async (req, res) => {
+  const { displaySeconds } = promotionApproveSchema.parse(req.body ?? {});
+  const changed = await db.promotion.updateMany({ where: { id: req.params.id, status: 'PAID' }, data: { status: 'APPROVED', approvedAt: new Date(), ...(displaySeconds ? { displaySeconds } : {}) } });
+  requireThat(changed.count === 1, 400, 'Only a paid promotion can be approved');
+  const promotion = await adminPromotion(req.params.id);
+  const from = promotion.startsAt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
+  await notify(`SELLER:${promotion.sellerId}`, 'PROMOTION_APPROVED', 'Your promotion is approved',
+    `The banner for ${promotion.product.name} will show in the NTSA app from ${from} for ${promotion.days} day${promotion.days === 1 ? '' : 's'}.`, promotion.id);
+  res.json(withLive(promotion));
+});
+router.post('/admin/promotions/:id/reject', async (req, res) => {
+  const { reason } = promotionRejectSchema.parse(req.body);
+  const before = await adminPromotion(req.params.id);
+  const changed = await db.promotion.updateMany({ where: { id: before.id, status: { in: ['PENDING_PAYMENT', 'PAID'] } }, data: { status: 'REJECTED', rejectReason: reason } });
+  requireThat(changed.count === 1, 400, 'Only a promotion that is not approved yet can be rejected; pause an approved one instead');
+  const promotion = await adminPromotion(before.id);
+  const refund = before.status === 'PAID' ? ` NTSA will refund your ₹${(before.totalPaise / 100).toFixed(2)} separately.` : '';
+  await notify(`SELLER:${promotion.sellerId}`, 'PROMOTION_REJECTED', 'Your promotion was not approved',
+    `The banner for ${promotion.product.name} was rejected: ${reason}.${refund}`, promotion.id);
+  res.json(withLive(promotion));
+});
+router.patch('/admin/promotions/:id', async (req, res) => {
+  const data = promotionUpdateSchema.parse(req.body);
+  await adminPromotion(req.params.id);
+  await db.promotion.update({ where: { id: req.params.id }, data });
+  res.json(withLive(await adminPromotion(req.params.id)));
+});

@@ -25,7 +25,9 @@ export async function api(path, options = {}) {
       throw new Error(response.ok ? 'Unexpected response from the server. Please try again.' : `Server error (${response.status}). Please try again in a moment.`);
     }
   }
-  if (!response.ok) throw new Error(data?.error || 'Request failed');
+  // The status rides along on the error so a page can tell, say, "online
+  // payment isn't set up" (503) apart from an ordinary failure.
+  if (!response.ok) throw Object.assign(new Error(data?.error || 'Request failed'), { status: response.status });
   return data;
 }
 // Proof that this browser has signed in to this shop before. A sign-in that
