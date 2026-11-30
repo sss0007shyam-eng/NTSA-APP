@@ -455,6 +455,9 @@ model Category {
 model Product {
   id String @id @default(cuid())
   name String
+  // The company that makes it (Sony, Panasonic...). Older products have "";
+  // every create or edit must give one. Checked against the refurbished-brands list.
+  brand String @default("")
   description String
   // A shop's own stock-keeping code, e.g. "NTSA-SHT-005". Optional and set
   // by whoever lists the product; never generated or enforced by NTSA.
@@ -819,4 +822,14 @@ model VerificationCheck {
   @@index([sellerId, kind, checkedAt])
   @@index([vendorId, kind, checkedAt])
   @@map("verification_checks")
+}
+
+// A company name the admin has marked as "always refurbished": a seller
+// product whose name carries it is saved with condition REFURBISHED. The
+// name is kept trimmed; the route stops a second copy in another case.
+model RefurbishedBrand {
+  id String @id @default(cuid())
+  name String @unique
+  createdAt DateTime @default(now())
+  @@map("refurbished_brands")
 }

@@ -273,3 +273,14 @@
 [data-theme="dark"] .user-outcomes button{background:#101829;border-color:#28344d;color:#9fb0c4}[data-theme="dark"] .user-outcomes button b{color:#e6ebf2}[data-theme="dark"] .user-outcomes button.on{background:#2c5d78;border-color:#2c5d78;color:#fff}
 [data-theme="dark"] .user-card{background:#101829;border-color:#28344d}
 .users-table .muted,.user-lines .muted,.user-hero .muted{margin:0}.users-table td{white-space:nowrap;padding-top:12px;padding-bottom:12px}.users-table td small{display:block}.users-table .user-flag{white-space:normal;margin-top:3px}
+
+/* Refurbished brands page */
+.rb-add{display:flex;gap:10px;align-items:center;padding:18px 24px 0;flex-wrap:wrap}
+.rb-input{flex:1 1 260px;display:flex;align-items:center;gap:8px;border:1px solid #dfe7ec;border-radius:10px;background:#fff;padding:0 12px;color:#6f8591}.rb-input input{flex:1;min-width:0;border:0;outline:0;background:transparent;padding:11px 0;font:inherit;color:#183442}.rb-input:focus-within{border-color:#153d50}
+.rb-help{margin:10px 24px 0;font-size:12px}
+.rb-alert,.rb-notice{margin:12px 24px 0}
+.rb-notice{display:flex;align-items:center;gap:8px;background:#e5f4ec;border:1px solid #c6e6d4;color:#2f7a57;padding:11px 14px;border-radius:8px;font-size:13px;font-weight:600}
+.rb-table{margin-top:14px}.rb-name{display:inline-flex;align-items:center;gap:7px}.rb-name svg{color:#2f7a57}
+@media(max-width:640px){.rb-add{padding:16px 16px 0}.rb-add .button{flex:1 1 100%;justify-content:center}.rb-help,.rb-alert,.rb-notice{margin-left:16px;margin-right:16px}}
+[data-theme="dark"] .rb-input{background:#0f1729;border-color:#28344d;color:#9fb0c4}[data-theme="dark"] .rb-input input{color:#e6ebf2}[data-theme="dark"] .rb-input:focus-within{border-color:#7fb7d4}
+[data-theme="dark"] .rb-notice{background:#13291f;border-color:#1f4a35;color:#8fd3ad}[data-theme="dark"] .rb-name svg{color:#8fd3ad}

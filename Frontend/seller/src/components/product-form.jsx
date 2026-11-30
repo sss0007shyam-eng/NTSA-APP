@@ -10,7 +10,7 @@
 // It knows nothing about either app: the panel passes in how to upload a file
 // and what to do with the finished product, and `mode` says whose form it is
 // ('admin' also sets wholesale price, HSN, where it is listed, Deals).
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Camera, X, Star, Plus, Check, Video, Link2, AlertCircle, Package } from 'lucide-react';
 import './product-form.css';
 
@@ -34,8 +34,11 @@ export const COLOURS = [
   ['Cream', '#f6efdc'], ['Multicolour', 'conic-gradient(#d33a3a,#f5cf2f,#2f9a57,#2f6fd6,#7b4fb8,#d33a3a)'],
 ];
 const GRADES = ['Fair', 'Good', 'Superb'];
-const DETAIL_IDEAS = ['Brand', 'Material', 'Warranty', 'Weight', 'Dimensions', 'Pack of', 'Country of origin', 'Care'];
+const DETAIL_IDEAS = ['Material', 'Warranty', 'Weight', 'Dimensions', 'Pack of', 'Country of origin', 'Care'];
 const MAX_OPTIONS = 20, MAX_IMAGES = 5, MAX_VIDEOS = 3;
+// A refurbished product must say what state it is in; shorter than this is
+// rarely more than "good" and tells the shopper nothing.
+const MIN_REFURB_NOTE = 10;
 
 // Rupees typed in a box -> paise, or null when blank. Throws a plain message.
 function toPaise(value, what) {
@@ -67,8 +70,23 @@ function guessSizeSet(text, existing) {
   return null;
 }
 
-function Section({ n, title, hint, children, optional }) {
-  return <section className="pf-card">
+// The admin's "Refurbished brands" list (Panasonic, Sony...): a seller product
+// whose name has one of these as a whole word is always saved as Refurbished
+// by the backend. This is the same test, run here only so the seller sees it
+// coming instead of being surprised after saving. Letters and digits count
+// as word characters, so "Sony" matches "Sony TV" but not "Sonya".
+function matchBrand(name, brands) {
+  if (!name || !brands?.length) return null;
+  return brands.find(b => {
+    const t = String(b || '').trim();
+    if (!t) return false;
+    const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'iu').test(name);
+  }) || null;
+}
+
+function Section({ n, title, hint, children, optional, id, bad }) {
+  return <section className={`pf-card${bad ? ' bad' : ''}`} id={id}>
     <header><span className="pf-step">{n}</span><div><h2>{title}{optional && <em>Optional</em>}</h2>{hint && <p>{hint}</p>}</div></header>
     <div className="pf-body">{children}</div>
   </section>;
@@ -77,7 +95,7 @@ function Box({ label, hint, children, wide }) {
   return <label className={`pf-field${wide ? ' wide' : ''}`}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
 
-export function ProductFormPage({ mode = 'seller', data, categories = [], busy, onSubmit, onCancel, upload, suggestCategory, defaultAudience = 'RETAIL', error: outerError }) {
+export function ProductFormPage({ mode = 'seller', data, categories = [], busy, onSubmit, onCancel, upload, suggestCategory, defaultAudience = 'RETAIL', refurbishedBrands = [], error: outerError }) {
   const admin = mode === 'admin';
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -90,6 +108,7 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
   const [linkOpen, setLinkOpen] = useState(false), [link, setLink] = useState('');
   // 2. Details
   const [name, setName] = useState(data?.name || '');
+  const [brandName, setBrandName] = useState(data?.brand || '');
   const [description, setDescription] = useState(data?.description || '');
   const [categoryId, setCategoryId] = useState(data?.categoryId || '');
   const [sku, setSku] = useState(data?.sku || ''), [hsn, setHsn] = useState(data?.hsn || '');
@@ -126,11 +145,53 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
   const basePaise = (() => { try { return toPaise(price, 'Price'); } catch { return null; } })();
   const mrpPaise = (() => { try { return toPaise(mrp, 'MRP'); } catch { return null; } })();
   const off = basePaise && mrpPaise && mrpPaise > basePaise ? Math.round((1 - basePaise / mrpPaise) * 100) : 0;
+  // A brand on the Refurbished list, found in the "Company / brand" box or in
+  // the product name. The condition is then locked to Refurbished for the
+  // admin and sellers alike (the backend switches it anyway).
+  const brand = useMemo(() => matchBrand(brandName, refurbishedBrands) || matchBrand(name, refurbishedBrands), [brandName, name, refurbishedBrands]);
+  const lockedRefurb = !!brand;
+  // What the condition was before the lock, so un-matching the name (a typo
+  // fixed) puts their own choice back.
+  const [beforeLock, setBeforeLock] = useState(null);
+  useEffect(() => {
+    if (lockedRefurb && condition !== 'REFURBISHED') { setBeforeLock(condition); setCondition('REFURBISHED'); }
+    else if (!lockedRefurb && beforeLock !== null) { setCondition(beforeLock); setBeforeLock(null); }
+  }, [lockedRefurb]);
+  // The moment a typed brand (or name) turns out to be on the list, a pop-up
+  // explains why the condition just changed and asks for the refurbished
+  // details. It waits until typing pauses, pops once per brand (not on every
+  // keystroke), and only when the lock really changed the condition -- so
+  // opening a product that is already Refurbished stays quiet.
+  const [popFor, setPopFor] = useState(null);
+  const poppedFor = useRef('');
+  useEffect(() => {
+    if (!brand || beforeLock === null || brand.toLowerCase() === poppedFor.current) return;
+    const t = setTimeout(() => { poppedFor.current = brand.toLowerCase(); setPopFor(brand); }, 600);
+    return () => clearTimeout(t);
+  }, [brand, beforeLock]);
+  const noteRef = useRef(null);
+  function fillDetails() {
+    setPopFor(null);
+    document.getElementById('pf-condition')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => noteRef.current?.focus({ preventScroll: true }), 350);
+  }
+  // Refurbished -- forced by a brand or picked by hand -- needs its condition
+  // described: a note and at least one grade.
+  const refurb = lockedRefurb || condition === 'REFURBISHED';
+  const refurbMissing = refurb ? [
+    conditionNote.trim().length < MIN_REFURB_NOTE && 'Condition note (refurbished)',
+    !grades.length && 'Grade (refurbished)',
+  ].filter(Boolean) : [];
+  const [conditionBad, setConditionBad] = useState(false);
+  useEffect(() => { if (!refurbMissing.length) setConditionBad(false); }, [refurbMissing.length]);
+  const brandNotice = lockedRefurb && <p className="pf-brand-lock" role="status"><AlertCircle size={16}/><span><strong>{brand} products are always listed as Refurbished on NTSA.</strong> The condition has been set for you.</span></p>;
 
-  // Opening the page: lock the panel behind it, Esc goes back.
+  // Opening the page: lock the panel behind it, Esc goes back (or, with the
+  // refurbished pop-up open, just closes the pop-up).
+  const popOpen = useRef(false); popOpen.current = !!popFor;
   useEffect(() => {
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    const onKey = e => { if (e.key === 'Escape') leave(); };
+    const onKey = e => { if (e.key !== 'Escape') return; if (popOpen.current) setPopFor(null); else leave(); };
     window.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
   });
@@ -172,15 +233,18 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
   const missing = [
     !images.length && 'Add at least one photo',
     !name.trim() && 'Product name',
+    !brandName.trim() && 'Company / brand',
     !categoryId && 'Category',
     !description.trim() && 'Description',
     !hasText(price) && 'Selling price',
     admin && !hasText(wholesale) && 'Wholesale price',
     !hasText(stock) && 'Stock',
+    ...refurbMissing,
   ].filter(Boolean);
 
   function build() {
     if (!name.trim()) throw new Error('Enter the product name');
+    if (!brandName.trim()) throw new Error('Enter the company (brand) of this product');
     if (!categoryId) throw new Error('Pick a category');
     if (!description.trim()) throw new Error('Write a short description');
     const pricePaise = toPaise(price, 'Selling price');
@@ -209,15 +273,21 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
       }
     }
     const extras = (list, map, what) => { const out = {}; for (const k of list) { const v = toPaise(map[k], `${what} ${k}`); if (v) out[k] = v; } return Object.keys(out).length ? out : null; };
-    const graded = condition !== 'NEW';
+    // Locked brands save as Refurbished even if the effect above has not run yet.
+    const cond = lockedRefurb ? 'REFURBISHED' : condition;
+    const graded = cond !== 'NEW';
+    if (cond === 'REFURBISHED') {
+      if (conditionNote.trim().length < MIN_REFURB_NOTE) { setConditionBad(true); throw new Error(`Refurbished products need a condition note of at least ${MIN_REFURB_NOTE} letters, e.g. "Fully tested, minor scratches on the back"`); }
+      if (!grades.length) { setConditionBad(true); throw new Error('Refurbished products need at least one grade: tick Fair, Good or Superb under Condition'); }
+    }
     return {
-      name: name.trim(), description: description.trim(), sku: sku.trim() || null, hsn: admin ? (hsn.trim() || null) : undefined,
+      name: name.trim(), brand: brandName.trim(), description: description.trim(), sku: sku.trim() || null, hsn: admin ? (hsn.trim() || null) : undefined,
       pricePaise, wholesalePaise, mrpPaise: mrpOut, marketPricePaise: toPaise(market, 'Market price'),
       stock: stockN, categoryId, images, videos,
       sizes, sizeLabel: sizeLabel.trim() || 'Size', sizePrices: sizePricesOut,
       colors, colorExtraPaise: extras(colors, colorExtra, 'Extra price for'),
       colorImages: (() => { const m = Object.fromEntries(colors.filter(c => colorImages[c]).map(c => [c, colorImages[c]])); return Object.keys(m).length ? m : null; })(),
-      condition, conditionGrades: graded ? grades : [], conditionGradeExtraPaise: graded ? extras(grades, gradeExtra, 'Extra price for') : null,
+      condition: cond, conditionGrades: graded ? grades : [], conditionGradeExtraPaise: graded ? extras(grades, gradeExtra, 'Extra price for') : null,
       conditionNote: graded ? (conditionNote.trim() || null) : null,
       attributes: attributes.map(a => ({ label: a.label.trim(), value: a.value.trim() })).filter(a => a.label && a.value),
       audience: admin ? audience : 'RETAIL', ...(admin ? { deal } : {}),
@@ -265,6 +335,9 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
         <Section n={++n} title="What are you selling?">
           <div className="pf-grid">
             <Box label="Product name" wide><input value={name} maxLength={100} placeholder="e.g. Men's running shoes, Cotton kurta" onChange={touch(e => setName(e.target.value))}/></Box>
+            <Box label="Company / brand" hint="Who made it. Pick from the list or type it."><input value={brandName} maxLength={60} list="pf-brand-list" placeholder="e.g. Sony, Puma, Samsung" onChange={touch(e => setBrandName(e.target.value))}/></Box>
+            <datalist id="pf-brand-list">{refurbishedBrands.map(b => <option key={b} value={b}/>)}</datalist>
+            {brandNotice && <div className="pf-brand-wide">{brandNotice}</div>}
             <Box label="Category" hint={category ? `Customers can return this within ${category.refundWindowHours} hours (set per category).` : null}>
               <select value={categoryId} onChange={touch(e => setCategoryId(e.target.value))}><option value="">Pick a category…</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             </Box>
@@ -320,15 +393,17 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
           </div>}
         </Section>
 
-        {allowsUsed && <Section n={++n} title="Condition" hint="Is it brand new, or refurbished / used?">
-          <div className="pf-chips">{[['NEW', 'Brand new'], ['OPEN_BOX', 'Open box (unused)'], ['REFURBISHED', 'Refurbished'], ['USED', 'Used']].map(([v, l]) => <button type="button" key={v} className={condition === v ? 'on' : ''} onClick={touch(() => setCondition(v))}>{l}</button>)}</div>
+        {(allowsUsed || lockedRefurb) && <Section n={++n} id="pf-condition" bad={conditionBad} title="Condition" hint={refurb ? 'Refurbished: describe its condition and tick the grades you sell. Both are required.' : 'Is it brand new, or refurbished / used?'}>
+          {lockedRefurb && brandNotice}
+          <div className="pf-chips">{[['NEW', 'Brand new'], ['OPEN_BOX', 'Open box (unused)'], ['REFURBISHED', 'Refurbished'], ['USED', 'Used']].map(([v, l]) => <button type="button" key={v} className={condition === v ? 'on' : ''} disabled={lockedRefurb && v !== 'REFURBISHED'} title={lockedRefurb && v !== 'REFURBISHED' ? `${brand} products are always Refurbished` : undefined} onClick={touch(() => setCondition(v))}>{l}</button>)}</div>
           {condition !== 'NEW' && <>
             <p className="pf-note">Tick the grades you sell. Fair is the base price; a better grade can cost extra.</p>
             <div className="pf-option-table">{GRADES.map(g => <div className="pf-option-row grade" key={g}>
               <label className="pf-tick-inline"><input type="checkbox" checked={grades.includes(g)} onChange={() => toggleGrade(g)}/><strong>{g}</strong></label>
               {grades.includes(g) ? <div className="pf-money small"><span>+₹</span><input inputMode="decimal" value={gradeExtra[g] ?? ''} placeholder="0 (same)" onChange={touch(e => setGradeExtra(m => ({ ...m, [g]: e.target.value })))}/></div> : <span/>}
             </div>)}</div>
-            <Box label="Note for the shopper" hint="Optional" wide><input value={conditionNote} maxLength={200} placeholder="e.g. Box opened for testing, product unused" onChange={touch(e => setConditionNote(e.target.value))}/></Box>
+            {refurb && !grades.length && <p className="pf-req">Tick at least one grade.</p>}
+            <Box label={refurb ? 'Condition note (required)' : 'Note for the shopper'} hint={refurb ? `What state is it in? At least ${MIN_REFURB_NOTE} letters.` : 'Optional'} wide><input ref={noteRef} className={refurb && conditionBad && conditionNote.trim().length < MIN_REFURB_NOTE ? 'pf-bad-input' : ''} value={conditionNote} maxLength={200} placeholder={refurb ? 'e.g. Fully tested, minor scratches on the back' : 'e.g. Box opened for testing, product unused'} onChange={touch(e => setConditionNote(e.target.value))}/></Box>
           </>}
         </Section>}
 
@@ -363,5 +438,13 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
         </div>
       </aside>
     </form>
+    {popFor && <div className="pf-pop-overlay" onClick={fillDetails}>
+      <section className="pf-pop" role="alertdialog" aria-modal="true" aria-labelledby="pf-pop-title" onClick={e => e.stopPropagation()}>
+        <AlertCircle size={28}/>
+        <h2 id="pf-pop-title">{popFor} products are sold as Refurbished</h2>
+        <p>On NTSA, every product from this company is listed as Refurbished. Please fill in the refurbished details below: the condition note and the grade(s).</p>
+        <button type="button" className="pf-save" autoFocus onClick={fillDetails}>OK, fill details</button>
+      </section>
+    </div>}
   </div>;
 }

@@ -12,7 +12,7 @@ export const addressSchema = z.object({ name: text, phone: z.string().regex(/^\+
 export const imageUrlSchema = z.string().url().refine(v => v.startsWith('https://') || (config.DEMO_MODE && v.startsWith('http://')), 'Image URL must use HTTPS');
 // Up to 20 so a full shoe-size run (or every colour a kurta comes in) fits.
 const optionList = z.array(z.string().trim().min(1).max(30)).max(20).default([]);
-export const productSchema = z.object({ name: text, description: z.string().trim().min(1).max(5000), pricePaise: money, wholesalePaise: money,
+export const productSchema = z.object({ name: text, brand: z.string({ required_error: 'Enter the company (brand) of the product' }).trim().min(1, 'Enter the company (brand) of the product').max(60), description: z.string().trim().min(1).max(5000), pricePaise: money, wholesalePaise: money,
   // Optional fields also accept null so an edit can clear them (undefined
   // would leave the stored value unchanged).
   sku: z.string().trim().max(60).nullable().optional(),

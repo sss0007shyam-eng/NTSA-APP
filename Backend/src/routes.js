@@ -24,6 +24,7 @@ import { streamInvoice, invoiceNumberFor } from './services/invoice.js';
 import { adminBuyerList, adminBuyerProfile, sellerBuyerList, sellerBuyerProfile } from './services/buyers.js';
 import { verifyGstin, verifyAadhaar, gstProviderConfigured, aadhaarProviderConfigured } from './services/verification.js';
 import { isVerifiedOutcome } from './lib/verification.js';
+import { isRefurbishedBrand } from './lib/refurbished.js';
 export const router = Router();
 const admin = roles('ADMIN'), customer = roles('CUSTOMER'), buyer = roles('CUSTOMER', 'VENDOR');
 // Panel staff: packing sees the orders to pack, sales signs up new sellers.
@@ -880,12 +881,22 @@ router.get('/admin/products', async (req, res) => {
 // Prisma won't take a bare null for a Json column; DbNull clears it. The
 // return window is not asked for here: it is whatever the chosen category
 // allows, copied on so orders and the app keep reading it off the product.
+//
+// A product whose brand (or, failing that, name) is on the admin's
+// refurbished-brands list and was left as NEW is saved as REFURBISHED. That
+// is NTSA's rule, not the lister's choice, so it is not held back by the
+// category's "allows refurbished" tick.
 const productData = async body => {
   const data = productSchema.parse(body);
   for (const key of ['colorImages', 'sizePrices', 'colorExtraPaise', 'conditionGradeExtraPaise']) if (data[key] === null) data[key] = Prisma.DbNull;
   const category = await db.category.findUnique({ where: { id: data.categoryId } });
   requireThat(category, 400, 'Choose a category for this product');
-  requireThat(data.condition === 'NEW' || category.allowsUsedStock, 400, category.name + ' does not sell refurbished or open-box stock. Tick that on the category first.');
+  const forcedRefurbished = data.condition === 'NEW' && isRefurbishedBrand(data, await refurbishedBrandNames());
+  if (forcedRefurbished) data.condition = 'REFURBISHED';
+  requireThat(forcedRefurbished || data.condition === 'NEW' || category.allowsUsedStock, 400, category.name + ' does not sell refurbished or open-box stock. Tick that on the category first.');
+  // A refurbished listing, forced or chosen, has to tell the shopper what
+  // state it is in. Grades stay optional here; the forms ask for them.
+  requireThat(data.condition !== 'REFURBISHED' || (data.conditionNote ?? '').trim().length >= 10, 400, 'Describe the refurbished condition (e.g. tested, scratches, battery health)');
   return { ...data, refundWindowHours: category.refundWindowHours };
 };
 router.post('/admin/products', async (req, res) => res.status(201).json(await db.product.create({ data: await productData(req.body) })));
@@ -1198,6 +1209,43 @@ router.delete('/admin/categories/:id', async (req, res) => {
   requireThat(!active, 409, `This category still has ${active} product(s). Move or remove them first.`);
   requireThat(!total, 409, 'This category is linked to removed products kept for order history, so it cannot be deleted. Rename it instead.');
   await db.category.delete({ where: { id: req.params.id } }); res.status(204).end();
+});
+
+// ---- Refurbished brands ----
+// Company names (Panasonic, Sony...) that NTSA only takes as refurbished
+// stock. This applies to every product, the admin's own included.
+const refurbishedBrandNames = async () => (await db.refurbishedBrand.findMany({ select: { name: true }, orderBy: { name: 'asc' } })).map(b => b.name);
+// Products that carry `brand` in their brand field or their name. Postgres
+// narrows it down with a plain "contains"; isRefurbishedBrand then drops
+// those where the brand is only part of a longer word ("Sonyx").
+const productsWithBrand = async (brand, where = {}) => {
+  const firstWord = brand.split(/\s+/)[0];
+  const contains = { contains: firstWord, mode: 'insensitive' };
+  const products = await db.product.findMany({ where: { ...where, OR: [{ brand: contains }, { name: contains }] }, select: { id: true, name: true, brand: true } });
+  return products.filter(p => isRefurbishedBrand(p, [brand]));
+};
+router.get('/admin/refurbished-brands', async (req, res) => {
+  const brands = await db.refurbishedBrand.findMany({ orderBy: { name: 'asc' } });
+  res.json(await Promise.all(brands.map(async b => ({ ...b, productCount: (await productsWithBrand(b.name, { active: true })).length }))));
+});
+// Adding a brand also turns the products already listed under it
+// (and still marked NEW) into refurbished ones, so the list never disagrees
+// with what is on the shop. `converted` says how many were changed.
+router.post('/admin/refurbished-brands', async (req, res) => {
+  const { name } = z.object({ name: z.string().trim().min(1).max(60) }).parse(req.body);
+  const clash = await db.refurbishedBrand.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
+  requireThat(!clash, 409, `${clash?.name} is already on the list`);
+  const brand = await db.refurbishedBrand.create({ data: { name } });
+  const ids = (await productsWithBrand(name, { condition: 'NEW' })).map(p => p.id);
+  const { count } = ids.length ? await db.product.updateMany({ where: { id: { in: ids }, condition: 'NEW' }, data: { condition: 'REFURBISHED' } }) : { count: 0 };
+  res.status(201).json({ brand, converted: count });
+});
+// Taking a brand off the list leaves the products as they are: whoever
+// listed them can mark them NEW again if that is right.
+router.delete('/admin/refurbished-brands/:id', async (req, res) => {
+  const removed = await db.refurbishedBrand.deleteMany({ where: { id: req.params.id } });
+  requireThat(removed.count === 1, 404, 'Brand not found');
+  res.status(204).end();
 });
 // Product photos are stamped with the NTSA logo on the way in; a banner is
 // the shop's own artwork, so the panel sends watermark=false for those.
@@ -1622,6 +1670,9 @@ router.post('/admin/refunds/:id/payout', async (req, res) => {
 // wholesale side.
 const seller = roles('SELLER');
 const sellerProductData = async (body, sellerId) => ({ ...await productData(body), sellerId });
+// The brand names only, so the product form can warn the seller before they
+// save that the listing will go up as refurbished.
+router.get('/seller/refurbished-brands', seller, async (req, res) => res.json(await refurbishedBrandNames()));
 // All of this seller's products, hidden ones included, so they can show them
 // again from their own list.
 router.get('/seller/products', seller, async (req, res) => res.json(await db.product.findMany({

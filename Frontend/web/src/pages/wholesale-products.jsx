@@ -18,7 +18,7 @@ export function WholesaleProductsPage({ products, query, setQuery, onEdit, onRem
     <div className="table-scroll"><table>
       <thead><tr><th>Product</th><th>Wholesale rate</th><th>Retail price</th><th>Stock</th><th>Listed in</th><th>Actions</th></tr></thead>
       <tbody>{shown.map(p => <tr key={p.id}>
-        <td><div className="product-cell"><ProductImage product={p}/><div><strong>{p.name}</strong><small>{p.category?.name}{p.condition && p.condition !== 'NEW' ? ` · ${CONDITION_LABEL[p.condition]}` : ''}</small></div></div></td>
+        <td><div className="product-cell"><ProductImage product={p}/><div><strong>{p.name}</strong><small>{p.brand ? `${p.brand} · ` : ''}{p.category?.name}{p.condition && p.condition !== 'NEW' ? ` · ${CONDITION_LABEL[p.condition]}` : ''}</small></div></div></td>
         <td><strong>{money(p.wholesalePaise)}</strong>{p.sizes?.length ? <small>{p.sizes.length} {(p.sizeLabel || 'size').toLowerCase()} options</small> : null}</td>
         <td>{money(p.pricePaise)}{p.mrpPaise ? <small>MRP {money(p.mrpPaise)}</small> : null}</td>
         <td><Badge>{`${p.stock} units`}</Badge></td>

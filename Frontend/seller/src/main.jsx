@@ -68,6 +68,11 @@ function App() {
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }
   useEffect(() => { if (session) load(); }, [session]);
+  // Brands the admin lists as always-Refurbished, so the product form can lock
+  // the condition before saving. Fetched once; on any error the form just
+  // works as before and the backend still applies the rule.
+  const [refurbishedBrands, setRefurbishedBrands] = useState([]);
+  useEffect(() => { if (session) api('/seller/refurbished-brands').then(list => setRefurbishedBrands(Array.isArray(list) ? list : [])).catch(() => setRefurbishedBrands([])); }, [session]);
   useEffect(() => { if (toast) { const timer = setTimeout(() => setToast(''), 4500); return () => clearTimeout(timer); } }, [toast]);
   // Keeps every page live without a manual refresh -- orders and the summary
   // are what change under a seller, and only in the tab that's on screen (the
@@ -252,7 +257,7 @@ function App() {
             <div className="table-scroll"><table>
               <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Sold · demand</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>{shown.map(p => { const sold = soldByProduct[p.id] || 0, demand = demandOf(p.id); return <tr key={p.id} className={p.active === false ? 'row-hidden' : ''}>
-                <td><div className="product-cell"><ProductImage product={p}/><div><strong>{p.name}</strong><small>{p.category?.name}{p.condition && p.condition !== 'NEW' ? ` · ${CONDITION_LABEL[p.condition]}` : ''}</small></div></div></td>
+                <td><div className="product-cell"><ProductImage product={p}/><div><strong>{p.name}</strong><small>{p.brand ? `${p.brand} · ` : ''}{p.category?.name}{p.condition && p.condition !== 'NEW' ? ` · ${CONDITION_LABEL[p.condition]}` : ''}</small></div></div></td>
                 <td><strong>{money(p.pricePaise)}</strong>{p.mrpPaise ? <small>MRP {money(p.mrpPaise)}</small> : null}</td>
                 <td><Badge>{p.stock === 0 ? 'Out of stock' : `${p.stock} units`}</Badge></td>
                 <td>{sold ? <><strong>{sold} sold</strong>{demand && <span className={`demand-tag ${demand.toLowerCase()}`}><TrendingUp size={12}/>{demand}</span>}</> : <small className="muted">No sales yet</small>}</td>
@@ -302,7 +307,7 @@ function App() {
       </main>
     </div>
     {toast && <div role="status" className="toast"><Check size={18}/>{toast}</div>}
-    {modal && <ProductFormPage mode="seller" data={modal.data} categories={categories} busy={busy} error={error} suggestCategory={suggestCategory}
+    {modal && <ProductFormPage mode="seller" data={modal.data} categories={categories} busy={busy} error={error} refurbishedBrands={refurbishedBrands} suggestCategory={suggestCategory}
       upload={async (kind, file) => { const form = new FormData(); form.append(kind === 'video' ? 'video' : 'image', file); return (await api(`/seller/${kind === 'video' ? 'videos' : 'images'}`, { method: 'POST', body: form })).url; }}
       onCancel={() => { setModal(null); setError(''); }}
       onSubmit={body => action(() => api(`/seller/products${modal.data ? `/${modal.data.id}` : ''}`, { method: modal.data ? 'PUT' : 'POST', body }), modal.data ? 'Product updated' : 'Product added')}/>}

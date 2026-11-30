@@ -29,6 +29,20 @@
 .pf-money input{padding-left:28px!important}.pf-money.small input{padding:9px 10px 9px 30px!important}
 .pf-money em{position:absolute;right:10px;font-style:normal;font-size:11px;font-weight:700}.pf-money em.up{color:var(--pf-bad)}.pf-money em.down{color:var(--pf-good)}
 .pf-error{display:flex;gap:10px;align-items:center;background:var(--pf-bad-soft);color:var(--pf-bad);border-radius:12px;padding:13px 16px;font-weight:600}
+/* A brand on the admin's Refurbished list: the seller's condition is locked. */
+.pf-brand-wide{grid-column:1/-1}
+.pf-brand-lock{display:flex;gap:10px;align-items:flex-start;margin:0;background:var(--pf-brand-soft);color:var(--pf-ink);border:1px solid var(--pf-line);border-left:4px solid var(--pf-brand);border-radius:12px;padding:11px 14px;font-size:13px;line-height:1.45}.pf-brand-lock svg{flex:none;margin-top:1px;color:var(--pf-brand)}
+.pf-chips button:disabled{opacity:.45;cursor:not-allowed}
+/* Refurbished details still missing: the Condition card is outlined. */
+.pf-card.bad{border-color:var(--pf-bad);box-shadow:0 0 0 2px var(--pf-bad-soft)}
+.pf-req{margin:0;font-size:13px;font-weight:600;color:var(--pf-bad)}
+.pf-page .pf-field input.pf-bad-input:not([type=checkbox]){border-color:var(--pf-bad)}
+#pf-condition{scroll-margin-top:80px}
+/* The "sold as Refurbished" pop-up, above the product page. */
+.pf-pop-overlay{position:fixed;inset:0;z-index:80;background:rgba(10,20,30,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.pf-pop{background:var(--pf-card);color:var(--pf-ink);border-radius:16px;padding:26px 24px 22px;max-width:440px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;gap:10px}
+.pf-pop>svg{color:var(--pf-brand)}.pf-pop h2{margin:0;font-size:18px}.pf-pop p{margin:0 0 8px;color:var(--pf-soft);line-height:1.5}
+.pf-pop .pf-save{justify-content:center;width:100%;max-width:260px}
 .pf-tip{margin:0;font-size:13px;color:var(--pf-soft)}.pf-tip button{border:0;background:none;color:var(--pf-brand);font-weight:650;cursor:pointer;padding:0 0 0 4px;text-decoration:underline}
 /* photos */
 .pf-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
