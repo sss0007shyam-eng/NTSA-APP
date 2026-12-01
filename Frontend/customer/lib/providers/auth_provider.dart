@@ -123,6 +123,40 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// "Continue with Google": Firebase opens Google's own account picker, then
+  /// the Firebase ID token is swapped for our session at POST /auth/firebase,
+  /// exactly like a phone sign-in. Returns false (with [error] set) on failure
+  /// and also when the customer just closes the picker ([error] stays null).
+  Future<bool> continueWithGoogle() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      if (!_firebaseReady) throw Exception('Google sign-in is not available on this device');
+      final provider = GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
+      final result = await FirebaseAuth.instance.signInWithProvider(provider);
+      final idToken = await result.user?.getIdToken();
+      if (idToken == null) throw Exception('Could not get a Firebase token');
+      final data = await ApiClient.instance.post('/auth/firebase', data: {'idToken': idToken}) as Map<String, dynamic>;
+      await ApiClient.instance.saveToken(data['token'] as String);
+      role = 'CUSTOMER';
+      user = AppUser.fromJson(data['user'] as Map<String, dynamic>);
+      unawaited(PushService.instance.register());
+      return true;
+    } on FirebaseAuthException catch (e) {
+      // Closing Google's window is not an error worth showing.
+      if (e.code == 'web-context-canceled' || e.code == 'canceled' || e.code == 'user-cancelled') return false;
+      error = _firebaseError(e);
+      return false;
+    } catch (e) {
+      error = e.toString();
+      return false;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
   /// [phone] + [otp] sign in that number's own account (the OTP comes from
   /// [requestOtp]). Omit both (e.g. for the Google/Apple buttons, which have no
   /// number to key off) to use the single shared demo account.

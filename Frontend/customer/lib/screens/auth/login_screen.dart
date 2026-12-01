@@ -57,6 +57,17 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _google() async {
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.continueWithGoogle();
+    if (!mounted) return;
+    if (ok) {
+      goAfterLogin(context, (_) => const BottomNavShell());
+    } else if (auth.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(auth.error!)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final loading = context.watch<AuthProvider>().loading;
@@ -96,9 +107,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 const Expanded(child: Divider()),
               ]),
               const SizedBox(height: 20),
-              OutlinedTextButtonRow(icon: const Icon(Icons.g_mobiledata_rounded, size: 24, color: Colors.redAccent), label: context.tr('auth.login.continue_google'), onPressed: _continue),
-              const SizedBox(height: 12),
-              OutlinedTextButtonRow(icon: const Icon(Icons.apple_rounded, size: 22), label: context.tr('auth.login.continue_apple'), onPressed: _continue),
+              // Real Google sign-in through Firebase. (The old Google/Apple
+              // buttons called a demo login that the live server turns off.)
+              OutlinedTextButtonRow(icon: const Icon(Icons.g_mobiledata_rounded, size: 24, color: Colors.redAccent), label: context.tr('auth.login.continue_google'), onPressed: _google),
               const SizedBox(height: 24),
               Text(
                 context.tr('auth.login.terms_notice'),
