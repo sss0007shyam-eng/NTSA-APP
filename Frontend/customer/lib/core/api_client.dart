@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Talks to the NTSA Backend (Backend/src). Base URL points at the local
@@ -47,6 +48,9 @@ class ApiClient {
   static String _defaultBaseUrl() {
     const override = String.fromEnvironment('API_BASE_URL');
     if (override.isNotEmpty) return override;
+    // A release build (Play Store) always talks to the live server, so a
+    // build made without --dart-define can never ship pointing at localhost.
+    if (kReleaseMode) return 'https://ntsabackend-production.up.railway.app/api';
     // A real device reaches the dev server through `adb reverse tcp:4000
     // tcp:4000`, which forwards the device's own localhost:4000 to this
     // machine's. (An AVD emulator instead needs 10.0.2.2 -- run `adb -s
