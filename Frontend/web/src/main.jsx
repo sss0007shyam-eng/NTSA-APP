@@ -19,6 +19,7 @@ import { ProductFormPage } from './components/product-form';
 import { ShipmentsPage } from './pages/shipments';
 import { ReportsPage } from './pages/reports';
 import { CouriersPage } from './pages/couriers';
+import { SellerKycFields, readKyc } from './pages/seller-kyc';
 import { OrderTable, isNtsaOwnOrder, orderSellers } from './pages/shared';
 import './style.css';
 
@@ -515,7 +516,7 @@ function App() {
       defaultAudience={modal.type === 'Wholesale products' ? 'WHOLESALE' : 'RETAIL'} suggestCategory={suggestCategory} upload={uploadTo('/admin')}
       onCancel={() => { setModal(null); setError(''); }}
       onSubmit={body => action(async () => { await api(`/admin/products${modal.data ? `/${modal.data.id}` : ''}`, { method: modal.data ? 'PUT' : 'POST', body }); setModal(null); }, modal.data ? 'Product updated' : 'Product added')}/>}
-    {modal && !PRODUCT_PAGES.includes(modal.type) && <Modal title={({ Products: modal.data ? 'Edit product' : 'New product', 'Wholesale products': modal.data ? 'Edit wholesale product' : 'New wholesale product', Categories: modal.data ? 'Edit category' : 'New category', Vendors: modal.data ? 'Edit partner' : 'New wholesale partner', Sellers: `Edit ${modal.data?.shopName}`, SellerNew: 'Add a seller', Banners: modal.data ? 'Edit banner' : 'New banner', Coupons: modal.data ? 'Edit coupon' : 'New coupon', Order: 'Order details', Delete: 'Remove record', Reset: 'Reset vendor password', SellerReset: `Reset password · ${modal.data?.shopName}`, SellerDevices: `Devices · ${modal.data?.shopName}`, Messages: `Messages · ${modal.data?.name}`, Checkout: 'Place wholesale order', Pack: `Order #${modal.data?.id?.slice(0, 10).toUpperCase()}`, Staff: 'New staff login', StaffEdit: 'Edit staff login', StaffReset: 'Reset staff password', Application: modal.data?.shopName, Approve: `Approve ${modal.data?.shopName}`, Reject: `Reject ${modal.data?.shopName}`, Penalty: `Penalty · ${modal.data?.shopName}`, AdminReview: 'Add a review', ReportProduct: `Report to support · ${modal.data?.name}`, LateOrders: `Late orders (${lateOrders?.count ?? 0})` })[modal.type]} wide={modal.type === 'LateOrders'} close={() => !busy && setModal(null)}>
+    {modal && !PRODUCT_PAGES.includes(modal.type) && <Modal title={({ Products: modal.data ? 'Edit product' : 'New product', 'Wholesale products': modal.data ? 'Edit wholesale product' : 'New wholesale product', Categories: modal.data ? 'Edit category' : 'New category', Vendors: modal.data ? 'Edit partner' : 'New wholesale partner', Sellers: `Edit ${modal.data?.shopName}`, SellerNew: 'Add a seller', Banners: modal.data ? 'Edit banner' : 'New banner', Coupons: modal.data ? 'Edit coupon' : 'New coupon', Order: 'Order details', Delete: 'Remove record', Reset: 'Reset vendor password', SellerReset: `Reset password · ${modal.data?.shopName}`, SellerDevices: `Devices · ${modal.data?.shopName}`, Messages: `Messages · ${modal.data?.name}`, Checkout: 'Place wholesale order', Pack: `Order #${modal.data?.id?.slice(0, 10).toUpperCase()}`, Staff: 'New staff login', StaffEdit: 'Edit staff login', StaffReset: 'Reset staff password', Application: modal.data?.shopName, Approve: `Approve ${modal.data?.shopName}`, Reject: `Reject ${modal.data?.shopName}`, Penalty: `Penalty · ${modal.data?.shopName}`, AdminReview: 'Add a review', ReportProduct: `Report to support · ${modal.data?.name}`, LateOrders: `Late orders (${lateOrders?.count ?? 0})` })[modal.type]} wide={['LateOrders', 'SellerNew', 'Approve', 'Sellers'].includes(modal.type)} close={() => !busy && setModal(null)}>
       {error && <div role="alert" className="alert">{error}</div>}
       {['Products', 'Wholesale products', 'Categories', 'Vendors', 'Sellers', 'Banners', 'Coupons'].includes(modal.type) && <Editor type={modal.type} data={modal.data} categories={categories} busy={busy} onVerify={['Vendors', 'Sellers'].includes(modal.type) && modal.data ? ((kind, done) => action(async () => {
         const r = await api(`/admin/${modal.type === 'Vendors' ? 'vendors' : 'sellers'}/${modal.data.id}/${kind === 'GST' ? 'verify-gst' : 'verify-aadhaar'}`, { method: 'POST' });
@@ -1014,15 +1015,24 @@ function ApplicationDetails({ application: a }) {
   </div>;
 }
 function ApproveSeller({ application, busy, onSubmit }) {
-  return <form className="editor" onSubmit={e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); onSubmit({ username: f.username, password: f.password, gstVerified: f.gstVerified === 'on', aadharVerified: f.aadharVerified === 'on' }); }}>
-    <p className="muted">Check the GST and Aadhaar details, then set the login you will pass on to {application.ownerName}.</p>
-    <p>GST: <strong>{application.gstNumber || 'not given'}</strong> · Aadhaar: <strong>{application.aadharNumber || 'not given'}</strong></p>
+  const [error, setError] = useState('');
+  return <form className="editor" onSubmit={e => {
+    e.preventDefault(); setError('');
+    const f = Object.fromEntries(new FormData(e.target));
+    try { onSubmit({ username: f.username, password: f.password, gstVerified: f.gstVerified === 'on', aadharVerified: f.aadharVerified === 'on', commissionPercent: Number(f.commissionPercent), ...readKyc(f) }); }
+    catch (err) { setError(err.message); }
+  }}>
+    <p className="muted">Check the details, fill in the business and bank details, then set the login you will pass on to {application.ownerName}.</p>
+    <p>Aadhaar: <strong>{application.aadharNumber || 'not given'}</strong> · Address given: <strong>{application.address}</strong></p>
+    <SellerKycFields data={{ gstNumber: application.gstNumber, email: application.email, address: application.address }}/>
+    <Field label="Commission (%) — what NTSA keeps from each sale" name="commissionPercent" type="number" min="0" max="100" step="0.01" defaultValue={10} required/>
     <label className="checkbox"><input type="checkbox" name="gstVerified"/>GST number verified</label>
     <label className="checkbox"><input type="checkbox" name="aadharVerified"/>Aadhaar verified</label>
     <div className="form-grid">
       <Field label="Seller ID (username)" name="username" minLength={3} maxLength={50} pattern="[a-zA-Z0-9_.\-]+" placeholder="e.g. sharma-traders" required/>
       <PasswordField label="Password" name="password" minLength={8} maxLength={100} placeholder="Set their first password" required autoComplete="new-password"/>
     </div>
+    {error && <div className="alert">{error}</div>}
     <Button disabled={busy}>{busy ? 'Creating…' : 'Approve and create login'}</Button>
   </form>;
 }
@@ -1224,7 +1234,7 @@ function Editor({ type, data, categories, busy, onSubmit, onVerify }) {
     // Cleared optional fields are sent as null so an edit actually removes them.
     else if (type === 'Banners') onSubmit({ title: f.title, subtitle: f.subtitle || null, imageUrl: f.imageUrl || null, videoUrl: f.videoUrl || null, backgroundColor: f.backgroundColor || null, buttonText: f.buttonText || 'Shop Now', displaySeconds: f.displaySeconds ? Number(f.displaySeconds) : null, sortOrder: Number(f.sortOrder) || 0, active: f.active === 'on' });
     else if (type === 'Coupons') onSubmit({ code: f.code, description: f.description || '', discountType: f.discountType, value: f.discountType === 'PERCENT' ? Number(f.value) : paise(f.value), minOrderPaise: Number(f.minOrderPaise) > 0 ? paise(f.minOrderPaise) : 1, maxDiscountPaise: Number(f.maxDiscountPaise) > 0 ? paise(f.maxDiscountPaise) : null, usageLimit: f.usageLimit ? Number(f.usageLimit) : null, expiresAt: f.expiresAt ? new Date(f.expiresAt).toISOString() : undefined, active: f.active === 'on' });
-    else if (type === 'Sellers') onSubmit({ shopName: f.shopName, ownerName: f.ownerName, email: f.email || null, phone: f.phone, gstNumber: f.gstNumber || null, aadharNumber: f.aadharNumber || null, gstVerified: f.gstVerified === 'on', aadharVerified: f.aadharVerified === 'on', commissionPercent: Number(f.commissionPercent) });
+    else if (type === 'Sellers') onSubmit({ shopName: f.shopName, ownerName: f.ownerName, phone: f.phone, aadharNumber: f.aadharNumber || null, gstVerified: f.gstVerified === 'on', aadharVerified: f.aadharVerified === 'on', commissionPercent: Number(f.commissionPercent), ...readKyc(f, { required: false }) });
     else onSubmit({
       name: f.name,
       // Only sent when creating -- the wholesale ID can't change after
@@ -1349,11 +1359,11 @@ function Editor({ type, data, categories, busy, onSubmit, onVerify }) {
         <Field label="Owner name" name="ownerName" defaultValue={data.ownerName} required maxLength={100}/>
       </div>
       <div className="form-grid">
-        <Field label="Email" name="email" type="email" defaultValue={data.email || ''} maxLength={200}/>
         <Field label="Phone" name="phone" type="tel" defaultValue={data.phone || ''} placeholder="+91XXXXXXXXXX" required/>
         <Field label="Aadhaar number" name="aadharNumber" defaultValue={data.aadharNumber || ''} pattern="[0-9]{12}" title="12 digits" placeholder="12-digit Aadhaar"/>
-        <Field label="GST number" name="gstNumber" defaultValue={data.gstNumber || ''} pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z][zZ][0-9A-Za-z]" title="15-character GST number, e.g. 08ABCDE1234F1Z5" placeholder="08ABCDE1234F1Z5"/>
       </div>
+      {!(data.panNumber && data.bankAccount && data.address) && <div className="alert">This seller is missing business or bank details. Fill them in below so they can be paid.</div>}
+      <SellerKycFields data={data} required={false}/>
       <p className="muted" style={{ marginBottom: 6 }}>A tick here is your own word that you have seen the document. The portal check below is separate and dated — neither one replaces the other.</p>
       <label className="checkbox"><input type="checkbox" name="gstVerified" defaultChecked={data.gstVerified}/>GST number verified — I have seen the document</label>
       <label className="checkbox"><input type="checkbox" name="aadharVerified" defaultChecked={data.aadharVerified}/>Aadhaar verified — I have seen the document</label>
@@ -1371,18 +1381,20 @@ function SellerCreateForm({ busy, onSubmit }) {
     e.preventDefault(); setError('');
     const f = Object.fromEntries(new FormData(e.target));
     const phone = f.phone.replace(/[\s-]/g, '');
-    onSubmit({ shopName: f.shopName.trim(), ownerName: f.ownerName.trim(), phone: /^[6-9][0-9]{9}$/.test(phone) ? `+91${phone}` : phone, email: f.email.trim() || null,
-      gstNumber: f.gstNumber.trim().toUpperCase() || null, aadharNumber: f.aadharNumber.trim() || null, gstVerified: f.gstVerified === 'on', aadharVerified: f.aadharVerified === 'on',
-      commissionPercent: Number(f.commissionPercent), username: f.username.trim(), password: f.password });
+    try {
+      onSubmit({ shopName: f.shopName.trim(), ownerName: f.ownerName.trim(), phone: /^[6-9][0-9]{9}$/.test(phone) ? `+91${phone}` : phone,
+        aadharNumber: f.aadharNumber.trim() || null, gstVerified: f.gstVerified === 'on', aadharVerified: f.aadharVerified === 'on',
+        commissionPercent: Number(f.commissionPercent), username: f.username.trim(), password: f.password, ...readKyc(f) });
+    } catch (err) { setError(err.message); }
   }}>
+    <p className="muted">Every field except Aadhaar and UPI is required: the seller is paid into the bank account below, and the same details open their Razorpay linked account.</p>
     <div className="form-grid">
       <Field label="Shop name" name="shopName" required maxLength={100} autoFocus/>
       <Field label="Owner name" name="ownerName" required maxLength={100}/>
       <Field label="Phone" name="phone" type="tel" required placeholder="98XXXXXXXX or +91XXXXXXXXXX"/>
-      <Field label="Email (optional)" name="email" type="email" maxLength={200}/>
-      <Field label="GST number (optional)" name="gstNumber" pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z][zZ][0-9A-Za-z]" title="15-character GST number, e.g. 08ABCDE1234F1Z5" placeholder="08ABCDE1234F1Z5"/>
       <Field label="Aadhaar number (optional)" name="aadharNumber" pattern="[0-9]{12}" title="12 digits" placeholder="12-digit Aadhaar"/>
     </div>
+    <SellerKycFields/>
     <label className="checkbox"><input type="checkbox" name="gstVerified"/>GST number verified — I have seen the document</label>
     <label className="checkbox"><input type="checkbox" name="aadharVerified"/>Aadhaar verified — I have seen the document</label>
     <Field label="Commission (%) — what NTSA keeps from each sale" name="commissionPercent" type="number" min="0" max="100" step="0.01" defaultValue={10} required/>

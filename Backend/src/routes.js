@@ -874,11 +874,11 @@ router.post('/admin/seller-applications/:id/approve', async (req, res) => {
   requireThat(application, 404, 'Application not found');
   requireThat(application.status === 'PENDING', 409, 'This application has already been reviewed');
   const seller = await atomic(async tx => {
+    const { username, password, ...details } = data;
     const created = await tx.seller.create({ data: {
-      shopName: application.shopName, ownerName: application.ownerName, phone: application.phone, email: application.email,
-      gstNumber: application.gstNumber, aadharNumber: application.aadharNumber,
-      gstVerified: data.gstVerified, aadharVerified: data.aadharVerified,
-      username: data.username, passwordHash: await bcrypt.hash(data.password, 12), applicationId: application.id,
+      shopName: application.shopName, ownerName: application.ownerName, phone: application.phone, aadharNumber: application.aadharNumber,
+      ...details,
+      username, passwordHash: await bcrypt.hash(password, 12), applicationId: application.id,
     } });
     await tx.sellerApplication.update({ where: { id: application.id }, data: { status: 'APPROVED', reviewedAt: new Date() } });
     return created;
@@ -1463,6 +1463,12 @@ router.get('/admin/sellers', async (req, res) => {
 });
 router.patch('/admin/sellers/:id', async (req, res) => {
   const data = sellerUpdateSchema.parse(req.body);
+  if (data.panNumber || data.gstNumber) {
+    const current = await db.seller.findUnique({ where: { id: req.params.id }, select: { panNumber: true, gstNumber: true } });
+    requireThat(current, 404, 'Seller not found');
+    const pan = data.panNumber !== undefined ? data.panNumber : current.panNumber, gst = data.gstNumber !== undefined ? data.gstNumber : current.gstNumber;
+    requireThat(!pan || !gst || gst.slice(2, 12) === pan, 400, 'The PAN does not match the GST number (its characters 3-12)');
+  }
   // Turning a seller off (or changing anything else about their account)
   // ends their current session as well as blocking their next login.
   const seller = await db.seller.update({ where: { id: req.params.id }, data: { ...data, sessionVersion: { increment: 1 } } });
@@ -1531,7 +1537,7 @@ router.post('/admin/sellers', async (req, res) => {
   const { password, ...data } = sellerCreateSchema.parse(req.body);
   const taken = await db.seller.findUnique({ where: { username: data.username } });
   requireThat(!taken, 409, 'That seller ID is already taken');
-  const created = await db.seller.create({ data: { ...data, email: data.email || null, gstNumber: data.gstNumber || null, aadharNumber: data.aadharNumber || null, passwordHash: await bcrypt.hash(password, 12) } });
+  const created = await db.seller.create({ data: { ...data, aadharNumber: data.aadharNumber || null, passwordHash: await bcrypt.hash(password, 12) } });
   const { passwordHash, sessionVersion, ...safe } = created;
   res.status(201).json(safe);
 });

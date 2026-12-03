@@ -113,6 +113,15 @@ model Seller {
   aadharNumber String?
   gstVerified Boolean @default(false)
   aadharVerified Boolean @default(false)
+  // Business details a Razorpay Route linked account is opened with (PAN,
+  // business type, registered address). Required for every seller added from
+  // now on; older sellers have them filled in from their Edit form.
+  panNumber String?
+  businessType String?
+  address String?
+  city String?
+  state String?
+  pincode String?
   // What NTSA keeps from each of this seller's sales, 0-100. Set per
   // seller (not a single store-wide rate) so a negotiated deal is just a
   // different number here, not a special case anywhere else.

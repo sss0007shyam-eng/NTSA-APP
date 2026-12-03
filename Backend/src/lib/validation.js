@@ -112,7 +112,17 @@ export const sellerUpdateSchema = z.object({
   commissionPercent: z.number().min(0).max(100).optional(),
   penaltyPaise: z.number().int().min(0).max(MAX_MONEY).optional(),
   watermark: z.boolean().optional(),
-});
+  panNumber: z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid 10-character PAN, e.g. ABCDE1234F').nullable().optional(),
+  businessType: z.enum(['proprietorship', 'individual', 'partnership', 'private_limited', 'public_limited', 'llp']).nullable().optional(),
+  address: z.string().trim().min(5, 'Enter the shop address').max(200).nullable().optional(),
+  city: z.string().trim().min(2).max(60).nullable().optional(),
+  state: z.string().trim().min(2).max(60).nullable().optional(),
+  pincode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Enter a valid 6-digit PIN code').nullable().optional(),
+  bankHolder: z.string().trim().min(2).max(100).nullable().optional(),
+  bankAccount: z.string().trim().regex(/^[0-9]{9,18}$/, 'Account number is 9-18 digits').nullable().optional(),
+  bankIfsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC, e.g. SBIN0001234').nullable().optional(),
+  upiId: z.string().trim().regex(/^$|^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/, 'Enter a valid UPI ID, e.g. shop@okaxis').transform(v => v || null).nullable().optional(),
+}).refine(v => !v.panNumber || !v.gstNumber || v.gstNumber.slice(2, 12) === v.panNumber, { message: 'The PAN does not match the GST number (its characters 3-12)', path: ['panNumber'] });
 // ---------- Seller payouts (see lib/payout.js) ----------
 // A percentage the admin types, e.g. 18 or 7.5 -- two decimals at most, so a
 // rate always round-trips through the panel unchanged.
@@ -140,6 +150,33 @@ export const sellerPayoutSchema = z.object({
   upiId: z.string().trim().regex(/^$|^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/, 'Enter a valid UPI ID, e.g. shop@okaxis').transform(v => v || null).nullable().optional(),
   razorpayAccountId: z.string().trim().regex(/^$|^acc_[A-Za-z0-9]{14}$/, 'A Razorpay linked account ID looks like acc_XXXXXXXXXXXXXX').transform(v => v || null).nullable().optional(),
 });
+// What every new seller must give before they exist: GST, PAN, business
+// address and the bank account they are paid into -- the same details a
+// Razorpay Route linked account is opened with. The PAN is the one inside the
+// GSTIN (characters 3-12), so a mismatch is a typo in one of them.
+export const BUSINESS_TYPES = ['proprietorship', 'individual', 'partnership', 'private_limited', 'public_limited', 'llp'];
+const gstField = z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/, 'Enter a valid 15-character GST number');
+const panField = z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid 10-character PAN, e.g. ABCDE1234F');
+const pincodeField = z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Enter a valid 6-digit PIN code');
+const bankAccountField = z.string().trim().regex(/^[0-9]{9,18}$/, 'Account number is 9-18 digits');
+const ifscField = z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC, e.g. SBIN0001234');
+const upiField = z.string().trim().regex(/^$|^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/, 'Enter a valid UPI ID, e.g. shop@okaxis').transform(v => v || null).nullable().optional();
+export const sellerKycShape = {
+  email: z.string().trim().toLowerCase().email('Enter a valid email').max(200),
+  gstNumber: gstField,
+  panNumber: panField,
+  businessType: z.enum(BUSINESS_TYPES),
+  address: z.string().trim().min(5, 'Enter the shop address').max(200),
+  city: z.string().trim().min(2, 'Enter the city').max(60),
+  state: z.string().trim().min(2, 'Pick the state').max(60),
+  pincode: pincodeField,
+  bankHolder: z.string().trim().min(2, 'Enter the account holder name').max(100),
+  bankAccount: bankAccountField,
+  bankIfsc: ifscField,
+  upiId: upiField,
+};
+export const panMatchesGst = v => !v.panNumber || !v.gstNumber || v.gstNumber.slice(2, 12) === v.panNumber;
+const panGstMessage = { message: 'The PAN does not match the GST number (its characters 3-12)', path: ['panNumber'] };
 // The admin signing a shop up directly, without a sales-team application.
 export const sellerCreateSchema = z.object({
   shopName: z.string().trim().min(1).max(100),
@@ -153,7 +190,8 @@ export const sellerCreateSchema = z.object({
   commissionPercent: percent.default(10),
   username: z.string().trim().min(3).max(50).regex(/^[a-zA-Z0-9_.-]+$/, 'Only letters, numbers, dots, hyphens and underscores'),
   password: z.string().min(8).max(100),
-});
+  ...sellerKycShape,
+}).refine(panMatchesGst, panGstMessage);
 export const payoutMarkSchema = z.object({ itemIds: z.array(z.string().min(1).max(40)).min(1).max(200), reference: z.string().trim().min(3).max(100).optional() });
 // An admin-posted review: the shown author's name on top of the usual fields.
 export const adminReviewSchema = reviewSchema.extend({ authorName: z.string().trim().min(1).max(60) });
@@ -238,7 +276,9 @@ export const sellerApproveSchema = z.object({
   password: z.string().min(8).max(100),
   gstVerified: z.boolean().default(false),
   aadharVerified: z.boolean().default(false),
-});
+  commissionPercent: percent.default(10),
+  ...sellerKycShape,
+}).refine(panMatchesGst, panGstMessage);
 // A chat message carries text, attachments, or both -- a wholesaler can send
 // a photo of damaged stock with nothing typed.
 export const mediaUrlSchema = z.string().url().refine(v => v.startsWith('https://') || (config.DEMO_MODE && v.startsWith('http://')), 'Attachment URL must use HTTPS');
