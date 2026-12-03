@@ -30,7 +30,8 @@ app.use((error, req, res, next) => {
   if (error.code === 'P2025') return res.status(404).json({ error: 'Record not found' });
   if (error.code === 'P2034') return res.status(409).json({ error: 'Concurrent change; please retry' });
   if (error.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Images must be under 5 MB' });
-  const status = error.status || 500;
-  if (status >= 500) console.error(error.message);
-  res.status(status).json({ error: status >= 500 ? 'Service unavailable; check server configuration and retry' : error.message });
+  const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
+  if (status >= 500 || !error.message) console.error(req.method, req.originalUrl, status, error.message || error);
+  // Never an empty reason: the panels show this text as it is.
+  res.status(status).json({ error: status >= 500 ? 'Service unavailable; check server configuration and retry' : (error.message || 'The request could not be completed') });
 });

@@ -191,7 +191,9 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
   const popOpen = useRef(false); popOpen.current = !!popFor;
   useEffect(() => {
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    const onKey = e => { if (e.key !== 'Escape') return; if (popOpen.current) setPopFor(null); else leave(); };
+    // Esc only closes the pop-up: on a full-page form a stray Esc (e.g. while
+    // using the browser's DevTools) must not offer to throw the work away.
+    const onKey = e => { if (e.key === 'Escape' && popOpen.current) setPopFor(null); };
     window.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
   });

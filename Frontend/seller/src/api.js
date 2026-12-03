@@ -19,6 +19,9 @@ export async function api(path, options = {}) {
   // "Unexpected end of JSON input" -- read as text first so we can give a
   // clear message instead.
   const raw = await response.text();
+  // No body on a 5xx means the server never answered (it was restarting, or
+  // the connection dropped mid-upload) -- say that, not a bare "failed".
+  if (!raw && response.status >= 500) throw Object.assign(new Error('The NTSA server did not answer (it may be restarting). Please try again in a moment.'), { status: response.status });
   let data = null;
   if (raw) {
     try { data = JSON.parse(raw); } catch {
@@ -27,7 +30,7 @@ export async function api(path, options = {}) {
   }
   // The status rides along on the error so a page can tell, say, "online
   // payment isn't set up" (503) apart from an ordinary failure.
-  if (!response.ok) throw Object.assign(new Error(data?.error || 'Request failed'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(data?.error || `Request failed (${response.status}: ${path.split('?')[0]})`), { status: response.status });
   return data;
 }
 // Proof that this browser has signed in to this shop before. A sign-in that

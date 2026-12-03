@@ -24,13 +24,16 @@ export async function api(path, options = {}) {
   // "Unexpected end of JSON input" -- read as text first so we can give a
   // clear message instead.
   const raw = await response.text();
+  // No body on a 5xx means the server never answered (it was restarting, or
+  // the connection dropped mid-upload) -- say that, not a bare "failed".
+  if (!raw && response.status >= 500) throw Object.assign(new Error('The NTSA server did not answer (it may be restarting). Please try again in a moment.'), { status: response.status });
   let data = null;
   if (raw) {
     try { data = JSON.parse(raw); } catch {
       throw new Error(response.ok ? 'Unexpected response from the server. Please try again.' : `Server error (${response.status}). Please try again in a moment.`);
     }
   }
-  if (!response.ok) throw new Error(data?.error || 'Request failed');
+  if (!response.ok) throw new Error(data?.error || `Request failed (${response.status}: ${path.split('?')[0]})`);
   return data;
 }
 // Fetches the order's invoice PDF with the panel's own auth header (the
