@@ -3,7 +3,8 @@ import { randomBytes, randomInt, createHash } from 'node:crypto';
 import { db } from '../db.js';
 import { config } from '../config.js';
 import { requireThat } from '../lib/rules.js';
-import { sendSellerOtp } from './sms.js';
+import { sendSellerOtp, smsConfigured } from './sms.js';
+import { firebaseWebConfig, verifyPhoneToken } from './firebase.js';
 import { sendEmail } from './email.js';
 // A seller's panel is their shop's till: a stolen username and password
 // shouldn't be enough on its own. So a sign-in from a browser or phone we
@@ -77,6 +78,14 @@ export async function startOtpChallenge(seller, { label, ip, userAgent }) {
   const challenge = await db.sellerLoginChallenge.create({
     data: { sellerId: seller.id, otpHash: await bcrypt.hash(otp, 10), expiresAt: new Date(Date.now() + OTP_TTL_MS), label, ip: ip ?? null, userAgent: userAgent ?? null },
   });
+  // No SMS gateway of our own, but Firebase can text the code: the panel runs
+  // Firebase phone sign-in in the browser (the same service the customer app
+  // logs in with) and sends us the ID token, which completeFirebaseChallenge
+  // checks against the number on file. The code made above is then unused.
+  const web = smsConfigured() ? null : firebaseWebConfig();
+  if (web) {
+    return { otpRequired: true, method: 'firebase', firebase: web, challengeId: challenge.id, phoneHint: phoneHint(seller.phone), expiresInSeconds: OTP_TTL_MS / 1000, device: label };
+  }
   // Throws if there is no way to deliver the code, which rolls the login back
   // to "try again later" instead of leaving the seller stuck on a code screen.
   await sendSellerOtp(seller.phone, otp);
@@ -101,6 +110,26 @@ export async function completeOtpChallenge({ challengeId, otp, ip, userAgent }) 
     // starting a fresh attempt counter against the same hash.
     if (attempts >= OTP_MAX_ATTEMPTS) await db.sellerLoginChallenge.delete({ where: { id: challenge.id } });
     requireThat(false, 400, attempts >= OTP_MAX_ATTEMPTS ? 'Too many wrong codes. Please sign in again to get a new one' : 'Incorrect code');
+  }
+  await db.sellerLoginChallenge.update({ where: { id: challenge.id }, data: { usedAt: new Date() } });
+  return { seller, deviceToken: await registerDevice(seller.id, { label: challenge.label, ip, userAgent }) };
+}
+/// The Firebase path: the panel texted the code through Firebase and hands
+/// over the resulting ID token. It counts only if Firebase verified the same
+/// number NTSA has on file for this seller, and only if that sign-in happened
+/// after this challenge started (an old token cannot be replayed).
+export async function completeFirebaseChallenge({ challengeId, idToken, ip, userAgent }) {
+  const challenge = await db.sellerLoginChallenge.findUnique({ where: { id: challengeId }, include: { seller: true } });
+  requireThat(challenge && !challenge.usedAt && challenge.expiresAt > new Date() && challenge.attempts < OTP_MAX_ATTEMPTS, 400, 'This code has expired. Please sign in again to get a new one');
+  const seller = challenge.seller;
+  requireThat(seller.enabled && !seller.deleted, 401, 'Invalid credentials');
+  const token = await verifyPhoneToken(idToken);
+  const last10 = v => String(v || '').replace(/\D/g, '').slice(-10);
+  const fresh = token.auth_time * 1000 >= challenge.createdAt.getTime() - 60000;
+  if (!fresh || !last10(token.phone_number) || last10(token.phone_number) !== last10(seller.phone)) {
+    const { attempts } = await db.sellerLoginChallenge.update({ where: { id: challenge.id }, data: { attempts: { increment: 1 } } });
+    if (attempts >= OTP_MAX_ATTEMPTS) await db.sellerLoginChallenge.delete({ where: { id: challenge.id } });
+    requireThat(false, 400, fresh ? 'That is not the mobile number NTSA has for your shop. Use the registered number, or ask the NTSA administrator to update it.' : 'This code has expired. Please sign in again to get a new one');
   }
   await db.sellerLoginChallenge.update({ where: { id: challenge.id }, data: { usedAt: new Date() } });
   return { seller, deviceToken: await registerDevice(seller.id, { label: challenge.label, ip, userAgent }) };

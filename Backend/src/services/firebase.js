@@ -13,6 +13,21 @@ export async function verifyCustomer(token) {
   try { return await getAuth(app()).verifyIdToken(token, true); }
   catch (e) { if (e.status) throw e; throw new HttpError(401, 'Invalid or expired Firebase token'); }
 }
+/// The public web-app settings the seller panel needs to run Firebase phone
+/// sign-in in the browser. Not secrets (Firebase puts them in every web page);
+/// kept on the server so the panel needs no rebuild when they change. null
+/// until FIREBASE_WEB_API_KEY and FIREBASE_WEB_APP_ID are set.
+export function firebaseWebConfig() {
+  const { FIREBASE_PROJECT_ID: projectId, FIREBASE_WEB_API_KEY: apiKey, FIREBASE_WEB_APP_ID: appId } = process.env;
+  if (!projectId || !apiKey || !appId || !process.env.FIREBASE_CLIENT_EMAIL) return null;
+  return { apiKey, appId, projectId, authDomain: process.env.FIREBASE_WEB_AUTH_DOMAIN || `${projectId}.firebaseapp.com` };
+}
+/// A Firebase phone sign-in from the seller panel: the decoded token, whose
+/// phone_number Firebase has verified by SMS.
+export async function verifyPhoneToken(token) {
+  try { return await getAuth(app()).verifyIdToken(token); }
+  catch (e) { if (e.status) throw e; throw new HttpError(400, 'The code could not be verified. Please try again.'); }
+}
 /// Removes a deleted customer's phone sign-in from Firebase too. Best effort:
 /// our own data is already gone, so a Firebase hiccup must not undo that.
 export async function deleteFirebaseUser(uid) {

@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import { config } from './config.js';
 import { db } from './db.js';
 import { router } from './routes.js';
+import { HttpError } from './lib/rules.js';
 import { UPLOAD_DIR } from './services/storage.js';
 export const app = express();
 // Railway (like Render) puts one proxy in front of us, so req.ip must come from
@@ -33,5 +34,8 @@ app.use((error, req, res, next) => {
   const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
   if (status >= 500 || !error.message) console.error(req.method, req.originalUrl, status, error.message || error);
   // Never an empty reason: the panels show this text as it is.
-  res.status(status).json({ error: status >= 500 ? 'Service unavailable; check server configuration and retry' : (error.message || 'The request could not be completed') });
+  // A 503 we raised ourselves (HttpError) says what is switched off, in words
+  // written for the user, so it is shown; any other 5xx stays generic.
+  const ownMessage = error instanceof HttpError && status === 503 && error.message;
+  res.status(status).json({ error: status >= 500 ? (ownMessage || 'Service unavailable; check server configuration and retry') : (error.message || 'The request could not be completed') });
 });

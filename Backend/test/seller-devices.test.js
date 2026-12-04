@@ -9,6 +9,8 @@ url.pathname = '/ntsa_test';
 process.env.DATABASE_URL = url.toString();
 process.env.DEMO_MODE = 'true';
 process.env.NODE_ENV = 'test';
+// The demo-code path is tested here; the Firebase path has its own test.
+delete process.env.FIREBASE_WEB_API_KEY;
 
 import test from 'node:test';
 import assert from 'node:assert/strict';

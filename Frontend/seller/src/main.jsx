@@ -627,6 +627,22 @@ function Login({ onLogin }) {
     if (r.otpRequired) setChallenge(r); else signedIn(r);
   });
   const submitOtp = step(async f => signedIn(await api('/auth/login/otp', { method: 'POST', body: { challengeId: challenge.challengeId, otp: f.otp } })));
+  // Firebase path (method 'firebase'): the seller types the registered number,
+  // Firebase texts the code, and the server checks Firebase's proof.
+  const [sentTo, setSentTo] = useState('');
+  const sendCode = step(async f => {
+    const phone = String(f.phone || '').replace(/\D/g, '').slice(-10);
+    if (phone.length !== 10) throw new Error('Enter the 10-digit mobile number');
+    const { sendFirebaseCode } = await import('./firebase-otp');
+    await sendFirebaseCode(challenge.firebase, phone, 'send-code-button');
+    setSentTo(phone);
+  });
+  const submitFirebaseOtp = step(async f => {
+    const { confirmFirebaseCode } = await import('./firebase-otp');
+    const idToken = await confirmFirebaseCode(String(f.otp || '').trim());
+    signedIn(await api('/auth/login/otp/firebase', { method: 'POST', body: { challengeId: challenge.challengeId, idToken } }));
+  });
+  const restart = () => { setChallenge(null); setSentTo(''); setError(''); };
   return <div className="login">
     <section className="login-story">
       <div className="brand"><img className="brand-logo" src="/ntsa_logo.png" alt="NTSA"/></div>
@@ -640,7 +656,27 @@ function Login({ onLogin }) {
     </section>
     <section className="login-form"><div>
       <div className="eyebrow">SELLER SIGN IN</div>
-      {challenge ? <>
+      {challenge?.method === 'firebase' ? <>
+        <h2>One more step.</h2>
+        {!sentTo ? <>
+          <p>This is a new device ({challenge.device}). Enter your shop's registered mobile number{challenge.phoneHint ? ` (ends in ${challenge.phoneHint.replace(/\D/g, '')})` : ''} and we'll text you a 6-digit code.</p>
+          <form style={{ marginTop: 28 }} onSubmit={sendCode}>
+            <Field label="Registered mobile number" name="phone" inputMode="numeric" pattern="[0-9 +]{10,14}" maxLength={14} placeholder="10-digit number" required autoComplete="tel-national" autoFocus/>
+            {error && <div role="alert" className="alert">{error}</div>}
+            <Button id="send-code-button" disabled={busy}>{busy ? 'Sending…' : 'Send code'}<ArrowUpRight size={18}/></Button>
+          </form>
+        </> : <>
+          <p>We've sent a 6-digit code to +91 {sentTo.slice(0, 5)} {sentTo.slice(5)}.</p>
+          <form style={{ marginTop: 28 }} onSubmit={submitFirebaseOtp}>
+            <Field label="6-digit code" name="otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="______" required autoComplete="one-time-code" autoFocus/>
+            {error && <div role="alert" className="alert">{error}</div>}
+            <Button disabled={busy}>{busy ? 'Checking…' : 'Confirm and sign in'}<ArrowUpRight size={18}/></Button>
+          </form>
+          <Button secondary type="button" style={{ marginTop: 10 }} onClick={() => { setSentTo(''); setError(''); }}>Change number / send again</Button>
+        </>}
+        <p className="login-help"><ShieldCheck size={17}/>Code not arriving? Ask the NTSA administrator to check the number on your account.</p>
+        <Button secondary type="button" style={{ marginTop: 10 }} onClick={restart}>Use a different seller ID</Button>
+      </> : challenge ? <>
         <h2>One more step.</h2>
         <p>This is a new device ({challenge.device}), so we've sent a 6-digit code to the number NTSA has on file{challenge.phoneHint ? ` (${challenge.phoneHint})` : ''}.</p>
         <form style={{ marginTop: 28 }} onSubmit={submitOtp}>
