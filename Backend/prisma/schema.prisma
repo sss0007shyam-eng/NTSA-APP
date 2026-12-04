@@ -138,6 +138,12 @@ model Seller {
   bankIfsc String?
   upiId String?
   razorpayAccountId String?
+  // Set up from the admin panel ("Connect to Razorpay"): the linked account's
+  // stakeholder and Route product, and the product's activation_status
+  // (requested / needs_clarification / under_review / activated / suspended).
+  razorpayStakeholderId String?
+  razorpayProductId String?
+  razorpayStatus String?
   // Money the admin has docked for late or mishandled orders. Shown on the
   // seller's own earnings, and added to by the admin with a reason.
   penaltyPaise Int @default(0)

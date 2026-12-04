@@ -7,6 +7,7 @@ import { variantFor, priceFor } from '../lib/variants.js';
 import { notifyOrder } from './firebase.js';
 import { trackingLinkFor } from '../lib/courier.js';
 import { sendRefundPayout } from './payouts.js';
+import { gatewayConfigured, refundPayment } from './payments.js';
 import { resolveTerms, snapshot } from '../lib/payout.js';
 // Every item carries its own seller's shop name (null = NTSA's own stock)
 // and the product's photo, so anyone looking at an order -- the admin
@@ -312,6 +313,28 @@ export async function reviewRefund(id, status, pickupAt) {
 // goes through the payout gateway when one is configured; until then the admin
 // pays by hand and passes the bank/UPI reference (UTR) they got.
 export async function payoutRefund(id, manualRef) {
+  // An order paid online is refunded through Razorpay, back to the card / UPI
+  // / bank the customer paid with -- one click, no UTR to type. Done outside a
+  // database transaction (a retried transaction must never refund twice): the
+  // refund is claimed first, and released again if Razorpay says no.
+  const pending = await db.refund.findUnique({ where: { id }, include: { orderItem: { include: { order: true } } } });
+  const order = pending?.orderItem?.order;
+  if (pending && !manualRef && order?.paymentMethod === 'RAZORPAY' && order.paymentId && gatewayConfigured()) {
+    requireThat(pending.kind === 'RETURN' && pending.refundMethod !== 'WALLET', 400, 'This refund is not a bank/UPI payout');
+    requireThat(!pending.payoutRef, 409, 'This refund has already been paid');
+    requireThat(['PICKED_UP', 'COMPLETED'].includes(pending.status), 400, 'Collect the item back before paying the refund');
+    const claimed = await db.refund.updateMany({ where: { id, payoutRef: null }, data: { payoutRef: 'processing' } });
+    requireThat(claimed.count, 409, 'This refund is already being paid');
+    const amountPaise = pending.orderItem.quantity * pending.orderItem.unitPaise;
+    let refund;
+    try {
+      refund = await refundPayment(order.paymentId, amountPaise, `rf_${id}`, { refundId: id, orderId: order.id });
+    } catch (e) {
+      await db.refund.update({ where: { id }, data: { payoutRef: null } });
+      throw e;
+    }
+    return db.refund.update({ where: { id }, data: { status: 'COMPLETED', payoutRef: refund.id, payoutAt: new Date() } });
+  }
   return atomic(async tx => {
     const refund = await tx.refund.findUnique({ where: { id }, include: { orderItem: true } });
     requireThat(refund, 404, 'Refund not found');

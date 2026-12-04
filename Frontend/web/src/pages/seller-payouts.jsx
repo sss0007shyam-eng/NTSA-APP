@@ -163,6 +163,7 @@ export function SellerPayoutsPage({ openSellerDashboard, onError, onToast }) {
     {openId && view && <SellerDetail view={view} tab={tab} setTab={setTab} busy={busy} routeEnabled={overview.routeEnabled}
       back={() => { setOpenId(null); setView(null); }} openSellerDashboard={openSellerDashboard}
       editProduct={p => setModal({ type: 'product', product: p })}
+      razorpay={kind => run(async () => { const r = await api(`/admin/payouts/sellers/${view.seller.id}/razorpay-${kind}`, { method: 'POST' }); setView(r.view); return r; }, r => `Razorpay: ${ROUTE_STATUS[r.status]?.[0] || r.status}`)}
       saveSeller={body => run(async () => setView(await api(`/admin/payouts/sellers/${view.seller.id}`, { method: 'PATCH', body })), 'Seller charges and bank details saved')}
       pay={(ids, how) => setModal({ type: 'pay', ids, how })}
       unpay={line => run(async () => setView(await api(`/admin/payouts/items/${line.id}/unpay`, { method: 'POST' })), 'Marked as not paid')}/>}
@@ -181,7 +182,26 @@ export function SellerPayoutsPage({ openSellerDashboard, onError, onToast }) {
   </>;
 }
 
-function SellerDetail({ view, tab, setTab, busy, routeEnabled, back, openSellerDashboard, editProduct, saveSeller, pay, unpay }) {
+// Where Razorpay's check of a seller's linked account has got to.
+const ROUTE_STATUS = {
+  requested: ['Sent to Razorpay', 'Razorpay is checking the bank account (about 15 minutes). Press Check status later.'],
+  needs_clarification: ['Razorpay needs more details', 'Fix the details below on the seller (Sellers → Edit), then press Connect to Razorpay again.'],
+  under_review: ['Razorpay is reviewing', 'Usually done within a working day. Press Check status to see if it is ready.'],
+  activated: ['Ready for payouts', 'Payouts to this seller can now be sent with one click (Payouts tab → Pay via Razorpay).'],
+  suspended: ['Suspended by Razorpay', 'Payouts to this account are blocked. Check the Razorpay dashboard (Route → Accounts) for the reason.'],
+};
+function RazorpayBox({ seller, busy, razorpay }) {
+  const [label, help] = ROUTE_STATUS[seller.razorpayStatus] || (seller.razorpayAccountId ? ['Linked account saved', 'Press Check status to read it from Razorpay.'] : ['Not connected to Razorpay', "Opens this seller's Razorpay linked account from their GST, PAN, address and bank details, so payouts can be sent with one click."]);
+  const ok = seller.razorpayStatus === 'activated';
+  return <div className="payout-note" style={{ alignItems: 'center', marginBottom: 18 }}>
+    <Zap size={18}/>
+    <div style={{ flex: 1 }}><strong>{label}</strong>{seller.razorpayAccountId && <small> · {seller.razorpayAccountId}</small>}<p className="muted" style={{ margin: '4px 0 0' }}>{help}</p></div>
+    {!ok && <Button disabled={busy} onClick={() => razorpay('connect')}>{seller.razorpayAccountId ? 'Connect to Razorpay again' : 'Connect to Razorpay'}</Button>}
+    {seller.razorpayProductId && <Button secondary disabled={busy} onClick={() => razorpay('refresh')}>Check status</Button>}
+  </div>;
+}
+
+function SellerDetail({ view, tab, setTab, busy, routeEnabled, back, openSellerDashboard, editProduct, saveSeller, pay, unpay, razorpay }) {
   const { seller, totals } = view;
   return <>
     <div className="payout-head">
@@ -195,6 +215,7 @@ function SellerDetail({ view, tab, setTab, busy, routeEnabled, back, openSellerD
       <Stat icon={Truck} label="On the way" value={money(totals.ON_THE_WAY)} note="Not delivered yet"/>
       <Stat icon={CheckCircle2} label="Paid out" value={money(totals.PAID)} note={seller.penaltyPaise ? `${money(seller.penaltyPaise)} in penalties on record` : 'Paid so far'}/>
     </div>
+    <RazorpayBox seller={seller} busy={busy} razorpay={razorpay}/>
     <section className="panel">
       <div className="order-filters"><div className="tabs" style={{ margin: 0, width: 'auto' }}>{[['products', 'Product earnings'], ['payouts', `Payouts${totals.dueLines ? ` (${totals.dueLines} due)` : ''}`], ['settings', 'Charges & bank']].map(([v, label]) => <button key={v} type="button" className={tab === v ? 'selected' : ''} onClick={() => setTab(v)}>{label}</button>)}</div></div>
       {tab === 'products' && <ProductEarnings view={view} editProduct={editProduct}/>}
@@ -286,7 +307,7 @@ function SellerSettings({ view, busy, onSave }) {
         <Field label="UPI ID (optional)" value={bank.upiId} placeholder="shop@okaxis" onChange={e => setBank({ ...bank, upiId: e.target.value.trim() })}/>
       </div>
       <Field label="Razorpay linked account ID (for split payments)" value={bank.razorpayAccountId} placeholder="acc_XXXXXXXXXXXXXX" pattern="acc_[A-Za-z0-9]{14}" title="Looks like acc_ followed by 14 letters/numbers" onChange={e => setBank({ ...bank, razorpayAccountId: e.target.value.trim() })}/>
-      <p className="muted">Create the seller as a <em>linked account</em> under Razorpay Dashboard → Route, using the bank details above, then paste its ID here.</p>
+      <p className="muted">Filled in by <strong>Connect to Razorpay</strong> above. Only paste an ID here if the account was made by hand in the Razorpay dashboard. If you change the bank account after connecting, update it in Razorpay too (Route → Accounts).</p>
       {error && <div className="alert">{error}</div>}
       <Button disabled={busy}>{busy ? 'Saving…' : 'Save seller charges & bank'}</Button>
     </div>

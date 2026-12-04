@@ -17,7 +17,7 @@ import { knownDevice, registerDevice, startOtpChallenge, completeOtpChallenge, c
 import { recordShipmentEvent, normalizeStatus } from './services/shipping.js';
 import { trackingLinkFor, matchCourier, courierPartnerJoin } from './lib/courier.js';
 import { uploadImage, uploadAttachment } from './services/storage.js';
-import { gateway, gatewayConfigured, validSignature, routeConfigured, transferToSeller } from './services/payments.js';
+import { gateway, gatewayConfigured, validSignature, routeConfigured, transferToSeller, openLinkedAccount, refreshLinkedAccount } from './services/payments.js';
 import { DEFAULT_TERMS, resolveTerms, breakdown, linePayout, payoutState } from './lib/payout.js';
 import { checkout, ownedOrder, publicOrder, orderInclude, ownerWhere, changeStatus, cancelOrder, CANCELLABLE_BY_BUYER, deliveryCode, deliver, requestRefund, reviewRefund, payoutRefund, assertDeliverable } from './services/orders.js';
 import { streamInvoice, invoiceNumberFor } from './services/invoice.js';
@@ -1612,7 +1612,7 @@ function productPayout(product, store, seller) {
     hasVariantPrices: !!(product.sizePrices && Object.keys(product.sizePrices).length) || !!(product.colorExtraPaise && Object.keys(product.colorExtraPaise).length),
     overrides: product.payoutTerms || null, terms, source, perPiece: breakdown(product.pricePaise, 1, terms) };
 }
-const sellerPayoutFields = { id: true, shopName: true, ownerName: true, phone: true, email: true, enabled: true, gstNumber: true, commissionPercent: true, penaltyPaise: true, payoutTerms: true, bankHolder: true, bankAccount: true, bankIfsc: true, upiId: true, razorpayAccountId: true };
+const sellerPayoutFields = { id: true, shopName: true, ownerName: true, phone: true, email: true, enabled: true, gstNumber: true, commissionPercent: true, penaltyPaise: true, payoutTerms: true, bankHolder: true, bankAccount: true, bankIfsc: true, upiId: true, razorpayAccountId: true, razorpayStatus: true, razorpayProductId: true };
 async function storeTerms() { return (await db.settings.findUnique({ where: { id: 'singleton' }, select: { payoutTerms: true } }))?.payoutTerms ?? null; }
 async function sellerPayoutView(sellerId) {
   const [seller, store] = await Promise.all([db.seller.findFirst({ where: { id: sellerId, deleted: false }, select: sellerPayoutFields }), storeTerms()]);
@@ -1709,6 +1709,23 @@ router.post('/admin/payouts/sellers/:id/razorpay', async (req, res) => {
   const paid = results.filter(r => r.ok).length;
   if (paid) await notify(`SELLER:${seller.id}`, 'PAYOUT_SENT', 'NTSA paid you', `${paid} order line(s) were paid to your Razorpay account.`, null);
   res.json({ paid, failed: results.filter(r => !r.ok), view: await sellerPayoutView(seller.id) });
+});
+// "Connect to Razorpay": opens the seller's Route linked account from the
+// details they were added with, so nothing has to be typed into the Razorpay
+// dashboard. Safe to press again -- it carries on from the last step done.
+router.post('/admin/payouts/sellers/:id/razorpay-connect', async (req, res) => {
+  const seller = await db.seller.findFirst({ where: { id: req.params.id, deleted: false } });
+  requireThat(seller, 404, 'Seller not found');
+  const save = data => db.seller.update({ where: { id: seller.id }, data });
+  const result = await openLinkedAccount(seller, save);
+  res.json({ ...result, view: await sellerPayoutView(seller.id) });
+});
+// Re-reads where Razorpay's review of the linked account has got to.
+router.post('/admin/payouts/sellers/:id/razorpay-refresh', async (req, res) => {
+  const seller = await db.seller.findFirst({ where: { id: req.params.id, deleted: false } });
+  requireThat(seller, 404, 'Seller not found');
+  const result = await refreshLinkedAccount(seller, data => db.seller.update({ where: { id: seller.id }, data }));
+  res.json({ ...result, view: await sellerPayoutView(seller.id) });
 });
 // Undo a manual "paid" entered by mistake. Razorpay transfers can't be undone here.
 router.post('/admin/payouts/items/:id/unpay', async (req, res) => {
