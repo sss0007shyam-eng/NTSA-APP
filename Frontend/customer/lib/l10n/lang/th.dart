@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'ส่วนลดคูปอง',
   'checkout.summary.total_amount': 'ยอดรวมทั้งหมด',
   'checkout.summary.place_order': 'สั่งซื้อ',
+  'checkout.pay.pay_now': 'ชำระเงินเลย',
+  'checkout.pay.not_completed': '{reason} คำสั่งซื้อของคุณถูกเก็บไว้ 30 นาที แตะชำระเงินเลยเพื่อลองอีกครั้ง',
   'checkout.coupon.title': 'ใช้คูปอง',
   'checkout.coupon.hint': 'กรอกรหัสคูปอง',
   'checkout.coupon.apply': 'ใช้',

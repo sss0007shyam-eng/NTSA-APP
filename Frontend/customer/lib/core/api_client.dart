@@ -103,13 +103,19 @@ class ApiClient {
 
   /// Whether the backend runs in DEMO_MODE (GET /health, served at the API
   /// origin rather than under /api). Any failure counts as "no".
-  Future<bool> demoMode() async {
+  Future<bool> demoMode() async => (await _health())['demo'] == true;
+
+  /// Whether the server has Razorpay keys, i.e. UPI / card / net banking can
+  /// be offered at checkout. Any failure counts as "no" (COD still works).
+  Future<bool> onlinePayments() async => (await _health())['onlinePayments'] == true;
+
+  Future<Map> _health() async {
     try {
       final base = _dio.options.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
       final response = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 10))).get('$base/health');
-      return response.data is Map && response.data['demo'] == true;
+      return response.data is Map ? response.data as Map : const {};
     } catch (_) {
-      return false;
+      return const {};
     }
   }
 

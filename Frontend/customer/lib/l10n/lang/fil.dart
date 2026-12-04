@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'Diskwento ng Coupon',
   'checkout.summary.total_amount': 'Kabuuang Halaga',
   'checkout.summary.place_order': 'I-place ang Order',
+  'checkout.pay.pay_now': 'Magbayad ngayon',
+  'checkout.pay.not_completed': '{reason}. Nakareserba ang order mo nang 30 minuto. I-tap ang Magbayad ngayon para subukang muli.',
   'checkout.coupon.title': 'Gamitin ang Coupon',
   'checkout.coupon.hint': 'Ilagay ang coupon code',
   'checkout.coupon.apply': 'I-apply',

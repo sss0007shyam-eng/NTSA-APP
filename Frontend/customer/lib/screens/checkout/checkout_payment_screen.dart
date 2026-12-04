@@ -26,9 +26,8 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
   // only tracks which tile the shopper picked.
   String _gatewayTile = 'upi';
   int? _walletBalance;
-  // The gateway tiles post a DEMO payment until Razorpay is wired into the
-  // app, and the backend accepts that only in DEMO_MODE -- so on the live
-  // server they stay hidden and the shopper pays by COD or wallet.
+  // The gateway tiles open the Razorpay checkout; hidden (COD / wallet only)
+  // while the server has no Razorpay keys.
   bool _onlinePayments = false;
 
   @override
@@ -37,8 +36,10 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     ApiClient.instance.get('/wallet').then((data) {
       if (data != null && mounted) setState(() => _walletBalance = (data['balancePaise'] as num?)?.toInt() ?? 0);
     }).catchError((_) {});
-    ApiClient.instance.demoMode().then((demo) {
-      if (mounted) setState(() => _onlinePayments = demo);
+    // UPI / card / net banking are offered once the server has Razorpay keys
+    // (or on a dev server in demo mode).
+    Future.wait([ApiClient.instance.onlinePayments(), ApiClient.instance.demoMode()]).then((r) {
+      if (mounted) setState(() => _onlinePayments = r[0] || r[1]);
     });
   }
 

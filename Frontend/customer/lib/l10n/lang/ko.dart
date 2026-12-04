@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': '쿠폰 할인',
   'checkout.summary.total_amount': '총 금액',
   'checkout.summary.place_order': '주문하기',
+  'checkout.pay.pay_now': '지금 결제',
+  'checkout.pay.not_completed': '{reason}. 주문은 30분 동안 보관됩니다. 다시 시도하려면 지금 결제를 누르세요.',
   'checkout.coupon.title': '쿠폰 적용',
   'checkout.coupon.hint': '쿠폰 코드 입력',
   'checkout.coupon.apply': '적용',

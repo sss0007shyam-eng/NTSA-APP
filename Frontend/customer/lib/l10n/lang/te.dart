@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'కూపన్ డిస్కౌంట్',
   'checkout.summary.total_amount': 'మొత్తం',
   'checkout.summary.place_order': 'ఆర్డర్ ఇవ్వండి',
+  'checkout.pay.pay_now': 'ఇప్పుడే చెల్లించండి',
+  'checkout.pay.not_completed': '{reason}. మీ ఆర్డర్ 30 నిమిషాలు ఉంచబడుతుంది. మళ్ళీ ప్రయత్నించడానికి ఇప్పుడే చెల్లించండి నొక్కండి.',
   'checkout.coupon.title': 'కూపన్ అప్లై చేయండి',
   'checkout.coupon.hint': 'కూపన్ కోడ్ ఇవ్వండి',
   'checkout.coupon.apply': 'అప్లై',

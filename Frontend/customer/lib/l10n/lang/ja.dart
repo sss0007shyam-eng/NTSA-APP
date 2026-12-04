@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'クーポン割引',
   'checkout.summary.total_amount': '合計金額',
   'checkout.summary.place_order': '注文を確定',
+  'checkout.pay.pay_now': '今すぐ支払う',
+  'checkout.pay.not_completed': '{reason}。ご注文は30分間保持されます。もう一度試すには「今すぐ支払う」をタップしてください。',
   'checkout.coupon.title': 'クーポンを適用',
   'checkout.coupon.hint': 'クーポンコードを入力',
   'checkout.coupon.apply': '適用',

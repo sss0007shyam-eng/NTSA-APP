@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'Descuento del cupón',
   'checkout.summary.total_amount': 'Importe total',
   'checkout.summary.place_order': 'Realizar pedido',
+  'checkout.pay.pay_now': 'Pagar ahora',
+  'checkout.pay.not_completed': '{reason}. Tu pedido se guarda durante 30 minutos. Toca Pagar ahora para intentarlo de nuevo.',
   'checkout.coupon.title': 'Aplicar cupón',
   'checkout.coupon.hint': 'Introduce el código del cupón',
   'checkout.coupon.apply': 'Aplicar',

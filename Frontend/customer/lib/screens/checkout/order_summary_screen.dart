@@ -6,7 +6,9 @@ import '../../core/app_colors.dart';
 import '../../l10n/tr.dart';
 import '../../models/address.dart';
 import '../../models/coupon.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
+import '../../services/online_payment.dart';
 import '../../providers/shop_provider.dart';
 import '../../widgets/app_network_image.dart';
 import '../../widgets/checkout_stepper.dart';
@@ -39,10 +41,20 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
   // The address picked on step 1, shown back before the order is placed.
   Address? _address;
+  // Set once the server has Razorpay keys: UPI / card / net banking then go
+  // through the real Razorpay checkout instead of the dev-only DEMO method.
+  bool _online = false;
+  // An online order already placed (stock held for 30 minutes) whose payment
+  // was cancelled or failed; the button then pays for it instead of placing
+  // a second order.
+  String? _unpaidOrderId;
 
   @override
   void initState() {
     super.initState();
+    ApiClient.instance.onlinePayments().then((on) {
+      if (mounted) setState(() => _online = on);
+    });
     ApiClient.instance.get('/addresses').then((data) {
       final match = (data as List).map((e) => Address.fromJson(e as Map<String, dynamic>)).where((a) => a.id == widget.addressId);
       if (mounted && match.isNotEmpty) setState(() => _address = match.first);
@@ -76,16 +88,34 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         ]),
       );
 
-  /// UPI / card / net-banking route through the real payment gateway once
-  /// the client supplies live Razorpay keys. Backend/src/services/payments.js
-  /// is already wired for it; until then we use the Backend's own 'DEMO'
-  /// payment method (only active when DEMO_MODE=true) so checkout works
-  /// end-to-end today.
+  /// UPI / card / net banking: the real Razorpay checkout when the server has
+  /// keys; otherwise the dev server's own 'DEMO' method (accepted only in
+  /// DEMO_MODE, and the payment step hides these tiles on the live server).
   String get _backendMethod => switch (widget.method) {
         PaymentMethod.wallet => 'WALLET',
         PaymentMethod.cod => 'COD',
-        PaymentMethod.razorpay => 'DEMO',
+        PaymentMethod.razorpay => _online ? 'RAZORPAY' : 'DEMO',
       };
+
+  /// Opens Razorpay for an order placed with RAZORPAY; on success shows the
+  /// order placed screen, otherwise keeps the order so "Pay now" can retry.
+  Future<void> _payOnline(String orderId) async {
+    final user = context.read<AuthProvider>().user;
+    try {
+      await payOrderOnline(orderId, phone: user?.phone, email: user?.email, name: user?.rawName);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => OrderPlacedScreen(orderId: orderId)),
+        (route) => route.isFirst,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _unpaidOrderId = orderId;
+        _error = context.tr('checkout.pay.not_completed', {'reason': e.toString()});
+      });
+    }
+  }
 
   int _estimatedDiscount(int subtotalPaise) {
     final c = _appliedCoupon;
@@ -137,6 +167,10 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       }) as Map<String, dynamic>;
       await cart.load();
       if (!mounted) return;
+      if (order['status'] == 'PENDING_PAYMENT') {
+        await _payOnline(order['id'] as String);
+        return;
+      }
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => OrderPlacedScreen(orderId: order['id'] as String)),
         (route) => route.isFirst,
@@ -245,7 +279,16 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                child: PrimaryButton(label: context.tr('checkout.summary.place_order'), loading: _placing, onPressed: cart.items.isEmpty || cart.hasUnavailable || cart.loading ? null : () => _placeOrder(cart)),
+                child: _unpaidOrderId != null
+                    ? PrimaryButton(label: context.tr('checkout.pay.pay_now'), loading: _placing, onPressed: () async {
+                        setState(() {
+                          _placing = true;
+                          _error = null;
+                        });
+                        await _payOnline(_unpaidOrderId!);
+                        if (mounted) setState(() => _placing = false);
+                      })
+                    : PrimaryButton(label: context.tr('checkout.summary.place_order'), loading: _placing, onPressed: cart.items.isEmpty || cart.hasUnavailable || cart.loading ? null : () => _placeOrder(cart)),
               ),
             ),
           ],

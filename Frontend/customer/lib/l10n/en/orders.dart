@@ -102,6 +102,8 @@ const Map<String, String> enOrders = {
   'checkout.summary.coupon_discount': 'Coupon Discount',
   'checkout.summary.total_amount': 'Total Amount',
   'checkout.summary.place_order': 'Place Order',
+  'checkout.pay.pay_now': 'Pay now',
+  'checkout.pay.not_completed': '{reason}. Your order is kept for 30 minutes. Tap Pay now to try again.',
   'checkout.coupon.title': 'Apply Coupon',
   'checkout.coupon.hint': 'Enter coupon code',
   'checkout.coupon.apply': 'Apply',

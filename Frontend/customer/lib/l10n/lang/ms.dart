@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'Diskaun Kupon',
   'checkout.summary.total_amount': 'Jumlah Keseluruhan',
   'checkout.summary.place_order': 'Buat Pesanan',
+  'checkout.pay.pay_now': 'Bayar sekarang',
+  'checkout.pay.not_completed': '{reason}. Pesanan anda disimpan selama 30 minit. Ketik Bayar sekarang untuk cuba lagi.',
   'checkout.coupon.title': 'Guna Kupon',
   'checkout.coupon.hint': 'Masukkan kod kupon',
   'checkout.coupon.apply': 'Guna',

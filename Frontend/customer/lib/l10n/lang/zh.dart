@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': '优惠券抵扣',
   'checkout.summary.total_amount': '合计',
   'checkout.summary.place_order': '提交订单',
+  'checkout.pay.pay_now': '立即支付',
+  'checkout.pay.not_completed': '{reason}。您的订单将保留 30 分钟。点按“立即支付”重试。',
   'checkout.coupon.title': '使用优惠券',
   'checkout.coupon.hint': '输入优惠券码',
   'checkout.coupon.apply': '使用',

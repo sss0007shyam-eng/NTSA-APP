@@ -38,11 +38,6 @@ class AccountSettingsScreen extends StatelessWidget {
               label: Text(context.tr('account.settings_page.edit_name_photo')),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             ),
-            const SizedBox(height: 24),
-            Text(
-              context.tr('account.settings_page.note'),
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-            ),
           ],
         ),
       ),

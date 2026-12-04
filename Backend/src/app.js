@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import { config } from './config.js';
 import { db } from './db.js';
 import { router } from './routes.js';
+import { gatewayConfigured } from './services/payments.js';
 import { HttpError } from './lib/rules.js';
 import { UPLOAD_DIR } from './services/storage.js';
 export const app = express();
@@ -21,7 +22,7 @@ app.use(express.json({ limit: '256kb' }));
 // isn't configured. Empty (and harmless) once real Cloudinary is set up.
 app.use('/uploads', express.static(UPLOAD_DIR));
 app.use('/api', rateLimit({ windowMs: 60000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }));
-app.get('/health', async (req, res) => { await db.$queryRaw`SELECT 1`; res.json({ status: 'ok', demo: config.DEMO_MODE }); });
+app.get('/health', async (req, res) => { await db.$queryRaw`SELECT 1`; res.json({ status: 'ok', demo: config.DEMO_MODE, onlinePayments: gatewayConfigured() }); });
 app.use('/api', router);
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((error, req, res, next) => {

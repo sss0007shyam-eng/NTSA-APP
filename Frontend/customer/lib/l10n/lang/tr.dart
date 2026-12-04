@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'Kupon İndirimi',
   'checkout.summary.total_amount': 'Toplam Tutar',
   'checkout.summary.place_order': 'Siparişi Ver',
+  'checkout.pay.pay_now': 'Şimdi öde',
+  'checkout.pay.not_completed': '{reason}. Siparişiniz 30 dakika ayrılır. Tekrar denemek için Şimdi öde\'ye dokunun.',
   'checkout.coupon.title': 'Kupon Uygula',
   'checkout.coupon.hint': 'Kupon kodunu girin',
   'checkout.coupon.apply': 'Uygula',

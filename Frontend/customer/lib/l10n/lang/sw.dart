@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'Punguzo la Kuponi',
   'checkout.summary.total_amount': 'Jumla ya Kiasi',
   'checkout.summary.place_order': 'Weka Oda',
+  'checkout.pay.pay_now': 'Lipa sasa',
+  'checkout.pay.not_completed': '{reason}. Agizo lako limehifadhiwa kwa dakika 30. Gusa Lipa sasa kujaribu tena.',
   'checkout.coupon.title': 'Tumia Kuponi',
   'checkout.coupon.hint': 'Weka msimbo wa kuponi',
   'checkout.coupon.apply': 'Tumia',

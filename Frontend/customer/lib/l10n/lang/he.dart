@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'הנחת קופון',
   'checkout.summary.total_amount': 'סכום כולל',
   'checkout.summary.place_order': 'ביצוע הזמנה',
+  'checkout.pay.pay_now': 'שלם עכשיו',
+  'checkout.pay.not_completed': '{reason}. ההזמנה שלך נשמרת ל-30 דקות. הקש שלם עכשיו כדי לנסות שוב.',
   'checkout.coupon.title': 'החלת קופון',
   'checkout.coupon.hint': 'הזינו קוד קופון',
   'checkout.coupon.apply': 'החלה',

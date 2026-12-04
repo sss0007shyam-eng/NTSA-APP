@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'Giảm giá từ mã',
   'checkout.summary.total_amount': 'Tổng cộng',
   'checkout.summary.place_order': 'Đặt hàng',
+  'checkout.pay.pay_now': 'Thanh toán ngay',
+  'checkout.pay.not_completed': '{reason}. Đơn hàng của bạn được giữ trong 30 phút. Nhấn Thanh toán ngay để thử lại.',
   'checkout.coupon.title': 'Áp dụng mã giảm giá',
   'checkout.coupon.hint': 'Nhập mã giảm giá',
   'checkout.coupon.apply': 'Áp dụng',

@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'خصم القسيمة',
   'checkout.summary.total_amount': 'المبلغ الإجمالي',
   'checkout.summary.place_order': 'تأكيد الطلب',
+  'checkout.pay.pay_now': 'ادفع الآن',
+  'checkout.pay.not_completed': '{reason}. طلبك محفوظ لمدة 30 دقيقة. اضغط ادفع الآن للمحاولة مرة أخرى.',
   'checkout.coupon.title': 'تطبيق قسيمة',
   'checkout.coupon.hint': 'أدخل رمز القسيمة',
   'checkout.coupon.apply': 'تطبيق',

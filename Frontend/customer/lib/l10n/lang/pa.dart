@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'ਕੂਪਨ ਛੋਟ',
   'checkout.summary.total_amount': 'ਕੁੱਲ ਰਕਮ',
   'checkout.summary.place_order': 'ਆਰਡਰ ਕਰੋ',
+  'checkout.pay.pay_now': 'ਹੁਣੇ ਭੁਗਤਾਨ ਕਰੋ',
+  'checkout.pay.not_completed': '{reason}। ਤੁਹਾਡਾ ਆਰਡਰ 30 ਮਿੰਟ ਲਈ ਰੱਖਿਆ ਗਿਆ ਹੈ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ਹੁਣੇ ਭੁਗਤਾਨ ਕਰੋ ਦਬਾਓ।',
   'checkout.coupon.title': 'ਕੂਪਨ ਲਾਗੂ ਕਰੋ',
   'checkout.coupon.hint': 'ਕੂਪਨ ਕੋਡ ਦਰਜ ਕਰੋ',
   'checkout.coupon.apply': 'ਲਾਗੂ ਕਰੋ',

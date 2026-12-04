@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'تخفیف کوپن',
   'checkout.summary.total_amount': 'مبلغ کل',
   'checkout.summary.place_order': 'ثبت سفارش',
+  'checkout.pay.pay_now': 'اکنون پرداخت کنید',
+  'checkout.pay.not_completed': '{reason}. سفارش شما ۳۰ دقیقه نگه داشته می‌شود. برای تلاش دوباره، اکنون پرداخت کنید را بزنید.',
   'checkout.coupon.title': 'اعمال کوپن',
   'checkout.coupon.hint': 'کد کوپن را وارد کنید',
   'checkout.coupon.apply': 'اعمال',

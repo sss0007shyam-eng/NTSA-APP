@@ -393,6 +393,8 @@ const Map<String, String> strings = {
   'checkout.summary.coupon_discount': 'Couponkorting',
   'checkout.summary.total_amount': 'Totaalbedrag',
   'checkout.summary.place_order': 'Bestelling plaatsen',
+  'checkout.pay.pay_now': 'Nu betalen',
+  'checkout.pay.not_completed': '{reason}. Je bestelling wordt 30 minuten bewaard. Tik op Nu betalen om het opnieuw te proberen.',
   'checkout.coupon.title': 'Coupon toepassen',
   'checkout.coupon.hint': 'Voer couponcode in',
   'checkout.coupon.apply': 'Toepassen',
