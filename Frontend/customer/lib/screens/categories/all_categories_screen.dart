@@ -30,7 +30,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen> {
   @override
   Widget build(BuildContext context) {
     final shop = context.watch<ShopProvider>();
-    final categories = shop.categories;
+    final categories = shop.topCategories;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embedded,

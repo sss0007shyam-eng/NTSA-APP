@@ -13,6 +13,7 @@ const Map<String, String> strings = {
   'common.no': 'Hindi',
   'common.view_all': 'Tingnan lahat',
   'common.see_all': 'Tingnan lahat',
+  'common.all': 'Lahat',
   'common.search': 'Maghanap',
   'common.loading': 'Naglo-load...',
   'common.something_wrong': 'May nangyaring mali. Pakisubukan muli.',

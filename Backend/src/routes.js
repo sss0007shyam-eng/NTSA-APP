@@ -13,7 +13,7 @@ import { interpretQuery, searchTerms, describeQuery, pickResults } from './lib/s
 import { variantFor, priceFor, publicSizePrices } from './lib/variants.js';
 import { auth, roles, tokenFor } from './services/auth.js';
 import { verifyCustomer, pushToUser, deleteFirebaseUser } from './services/firebase.js';
-import { knownDevice, registerDevice, startOtpChallenge, completeOtpChallenge, deviceLabel, listDevices } from './services/sellerDevices.js';
+import { knownDevice, registerDevice, startOtpChallenge, completeOtpChallenge, completeFirebaseChallenge, deviceLabel, listDevices } from './services/sellerDevices.js';
 import { recordShipmentEvent, normalizeStatus } from './services/shipping.js';
 import { trackingLinkFor, matchCourier, courierPartnerJoin } from './lib/courier.js';
 import { uploadImage, uploadAttachment } from './services/storage.js';
@@ -84,6 +84,13 @@ router.post('/auth/login', loginLimiter, async (req, res) => {
 // Second step of a new-device seller sign-in. Only a correct code inside the
 // 10-minute window hands over a token, and it also enrols the device so the
 // seller isn't asked again on the same browser.
+// The same second step when the code was texted by Firebase (see
+// startOtpChallenge): the panel sends Firebase's ID token instead of the code.
+router.post('/auth/login/otp/firebase', loginLimiter, async (req, res) => {
+  const data = z.object({ challengeId: z.string().trim().min(1).max(60), idToken: z.string().min(20).max(5000) }).parse(req.body);
+  const { seller, deviceToken } = await completeFirebaseChallenge({ challengeId: data.challengeId, idToken: data.idToken, ip: req.ip, userAgent: req.get('user-agent') || '' });
+  res.json({ token: tokenFor('SELLER', seller), role: 'SELLER', name: seller.shopName || undefined, deviceToken });
+});
 router.post('/auth/login/otp', loginLimiter, async (req, res) => {
   const data = sellerOtpSchema.parse(req.body);
   const { seller, deviceToken } = await completeOtpChallenge({ challengeId: data.challengeId, otp: data.otp, ip: req.ip, userAgent: req.get('user-agent') || '' });
@@ -125,7 +132,18 @@ router.post('/auth/demo', loginLimiter, async (req, res) => {
   const uid = phone ? `local-demo-${phone}` : 'local-demo-customer';
   res.json(await customerSession({ uid, name: '', phone_number: phone }));
 });
-router.get('/categories', async (req, res) => res.json(await db.category.findMany({ orderBy: { name: 'asc' } })));
+// Flat list, each top-level category followed by its subcategories, so a
+// plain <select> reads as a tree. `path` is "Shoes › Men" for a subcategory.
+router.get('/categories', async (req, res) => {
+  const all = await db.category.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+  const byId = new Map(all.map(c => [c.id, c]));
+  const kids = c => all.filter(k => k.parentId === c.id).map(k => ({ ...k, path: `${c.name} › ${k.name}` }));
+  // A child whose parent is gone cannot happen (RESTRICT), but list it rather than lose it.
+  const orphans = all.filter(c => c.parentId && !byId.has(c.parentId)).map(c => ({ ...c, path: c.name }));
+  res.json([...all.filter(c => !c.parentId).flatMap(c => [{ ...c, path: c.name }, ...kids(c)]), ...orphans]);
+});
+// A category and its subcategories: browsing "Shoes" shows Men, Women and Kids too.
+const categoryWithChildren = async id => [id, ...(await db.category.findMany({ where: { parentId: id }, select: { id: true } })).map(c => c.id)];
 // The home carousel: the admin's own banners first, then sellers' paid
 // promotions that are live right now (highest per-day price first). Every
 // item says how many seconds it stays on screen; old app versions ignore the
@@ -173,7 +191,7 @@ router.get('/products', async (req, res) => {
   // The search box (and the AI assistant's free-text queries) match against
   // both the name and description, since a shopper describing what they want
   // ("something to carry my laptop") rarely types the exact product name.
-  const where = { active: true, audience: { in: ['RETAIL', 'BOTH'] }, categoryId: q.categoryId, deal: q.deal ? q.deal === 'true' : undefined,
+  const where = { active: true, audience: { in: ['RETAIL', 'BOTH'] }, categoryId: q.categoryId ? { in: await categoryWithChildren(q.categoryId) } : undefined, deal: q.deal ? q.deal === 'true' : undefined,
     ...(q.inStock === 'true' ? { stock: { gt: 0 } } : {}),
     ...(q.minPrice != null || q.maxPrice != null ? { pricePaise: { ...(q.minPrice != null ? { gte: q.minPrice * 100 } : {}), ...(q.maxPrice != null ? { lte: q.maxPrice * 100 } : {}) } } : {}),
     // A shop on holiday is hidden from the storefront until it's back. Kept in
@@ -1211,10 +1229,29 @@ const categorySchema = z.object({
   refundWindowHours: z.number().int().min(0).max(720).default(24),
   // Refurbished and open-box only make sense for some things.
   allowsUsedStock: z.boolean().default(false),
+  // Set to make this a subcategory (Shoes > Men). Only one level deep.
+  parentId: z.string().min(1).nullable().default(null),
+  sortOrder: z.number().int().min(0).max(9999).default(0),
 });
-router.post('/admin/categories', async (req, res) => res.status(201).json(await db.category.create({ data: categorySchema.parse(req.body) })));
+async function checkCategoryPlace(data, id) {
+  if (data.parentId) {
+    requireThat(data.parentId !== id, 400, 'A category cannot be its own parent');
+    const parent = await db.category.findUnique({ where: { id: data.parentId } });
+    requireThat(parent, 400, 'The parent category was not found');
+    requireThat(!parent.parentId, 400, 'Pick a main category as the parent (subcategories cannot have their own subcategories)');
+    if (id) requireThat(!await db.category.count({ where: { parentId: id } }), 400, 'This category has subcategories, so it cannot become a subcategory itself');
+  }
+  const clash = await db.category.findFirst({ where: { parentId: data.parentId, name: { equals: data.name, mode: 'insensitive' }, ...(id ? { NOT: { id } } : {}) } });
+  requireThat(!clash, 409, data.parentId ? `"${data.name}" already exists in this category` : `A category named "${data.name}" already exists`);
+}
+router.post('/admin/categories', async (req, res) => {
+  const data = categorySchema.parse(req.body);
+  await checkCategoryPlace(data);
+  res.status(201).json(await db.category.create({ data }));
+});
 router.put('/admin/categories/:id', async (req, res) => {
   const data = categorySchema.parse(req.body);
+  await checkCategoryPlace(data, req.params.id);
   // Changing it here changes it for everything in the category; orders
   // already placed keep the window they were bought under.
   const [category] = await db.$transaction([
@@ -1231,6 +1268,8 @@ router.delete('/admin/categories/:id', async (req, res) => {
     db.product.count({ where: { categoryId: req.params.id, active: true } }),
     db.product.count({ where: { categoryId: req.params.id } }),
   ]);
+  const children = await db.category.count({ where: { parentId: req.params.id } });
+  requireThat(!children, 409, `This category still has ${children} subcategor${children === 1 ? 'y' : 'ies'}. Remove or move them first.`);
   requireThat(!active, 409, `This category still has ${active} product(s). Move or remove them first.`);
   requireThat(!total, 409, 'This category is linked to removed products kept for order history, so it cannot be deleted. Rename it instead.');
   await db.category.delete({ where: { id: req.params.id } }); res.status(204).end();

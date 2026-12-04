@@ -126,40 +126,41 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ),
             ),
+            // Amazon-style: the main categories in one row right under the
+            // search bar, swiped sideways. A category with subcategories opens
+            // with them as chips at the top (Shoes > Men / Women / Kids).
+            if (shop.topCategories.isNotEmpty)
+              SizedBox(
+                height: 86,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                  itemCount: shop.topCategories.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (context, i) {
+                    if (i == shop.topCategories.length) {
+                      return CategoryIcon(
+                        icon: 'all_categories',
+                        label: context.tr('common.see_all'),
+                        size: 50,
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AllCategoriesScreen())),
+                      );
+                    }
+                    final c = shop.topCategories[i];
+                    return CategoryIcon(
+                      icon: categoryIconKey(c),
+                      label: c.name,
+                      size: 50,
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductListingScreen(title: c.name, categoryId: c.id))),
+                    );
+                  },
+                ),
+              ),
             BannerSlider(
               banners: shop.banners,
               onShopNow: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductListingScreen(title: context.tr('home.all_products')))),
             ),
-            const SizedBox(height: 18),
-            if (shop.categories.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(context.tr('home.categories'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AllCategoriesScreen())),
-                      child: Text(context.tr('common.see_all')),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: GridView.count(
-                  crossAxisCount: 4,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  children: shop.categories.take(12).map((c) => CategoryIcon(
-                        icon: categoryIconKey(c),
-                        label: c.name,
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductListingScreen(title: c.name, categoryId: c.id))),
-                      )).toList(),
-                ),
-              ),
-            ],
+            const SizedBox(height: 8),
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

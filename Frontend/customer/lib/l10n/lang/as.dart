@@ -13,6 +13,7 @@ const Map<String, String> strings = {
   'common.no': 'নহয়',
   'common.view_all': 'সকলো চাওক',
   'common.see_all': 'সকলো চাওক',
+  'common.all': 'সকলো',
   'common.search': 'সন্ধান',
   'common.loading': 'লোড হৈ আছে...',
   'common.something_wrong': 'কিবা ভুল হ\'ল। অনুগ্ৰহ কৰি আকৌ চেষ্টা কৰক।',

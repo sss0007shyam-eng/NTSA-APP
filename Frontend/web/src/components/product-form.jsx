@@ -341,7 +341,7 @@ export function ProductFormPage({ mode = 'seller', data, categories = [], busy, 
             <datalist id="pf-brand-list">{refurbishedBrands.map(b => <option key={b} value={b}/>)}</datalist>
             {brandNotice && <div className="pf-brand-wide">{brandNotice}</div>}
             <Box label="Category" hint={category ? `Customers can return this within ${category.refundWindowHours} hours (set per category).` : null}>
-              <select value={categoryId} onChange={touch(e => setCategoryId(e.target.value))}><option value="">Pick a category…</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              <select value={categoryId} onChange={touch(e => setCategoryId(e.target.value))}><option value="">Pick a category…</option>{categories.map(c => <option key={c.id} value={c.id}>{c.path || c.name}</option>)}</select>
             </Box>
             {admin ? <Box label="Where it is listed"><select value={audience} onChange={touch(e => setAudience(e.target.value))}><option value="RETAIL">Shop only (customers in the app)</option><option value="WHOLESALE">Wholesale only (partners)</option><option value="BOTH">Shop and wholesale</option></select></Box>
               : <Box label="Your stock code (SKU)" hint="Optional, for your own records"><input value={sku} maxLength={60} placeholder="e.g. SHOE-001" onChange={touch(e => setSku(e.target.value))}/></Box>}

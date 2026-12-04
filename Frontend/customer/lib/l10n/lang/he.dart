@@ -13,6 +13,7 @@ const Map<String, String> strings = {
   'common.no': 'לא',
   'common.view_all': 'הצג הכול',
   'common.see_all': 'הצג הכול',
+  'common.all': 'הכל',
   'common.search': 'חיפוש',
   'common.loading': 'טוען...',
   'common.something_wrong': 'משהו השתבש. נסו שוב.',

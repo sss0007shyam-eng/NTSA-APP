@@ -66,11 +66,53 @@ class _ProductListingScreenState extends State<ProductListingScreen> {
   _SortBy _sort = _SortBy.relevance;
   RangeValues? _priceRange;
   _Filters _filters = const _Filters();
+  /// The category being shown: starts as [widget.categoryId] and changes
+  /// when the shopper taps a subcategory chip (All / Men / Women / Kids).
+  String? _categoryId;
 
   @override
   void initState() {
     super.initState();
+    _categoryId = widget.categoryId;
     _fetch();
+  }
+
+  /// The chips row: the main category's subcategories, with "All" first.
+  /// Empty (no row) when the category has none.
+  Widget _subcategoryChips(ShopProvider shop) {
+    final current = shop.categoryById(_categoryId);
+    if (current == null) return const SizedBox.shrink();
+    final main = current.isTopLevel ? current : (shop.categoryById(current.parentId) ?? current);
+    final subs = shop.subcategoriesOf(main.id);
+    if (subs.isEmpty) return const SizedBox.shrink();
+    Widget chip(String id, String label) {
+      final selected = _categoryId == id;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          selectedColor: AppColors.navy,
+          labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: selected ? Colors.white : null),
+          shape: StadiumBorder(side: BorderSide(color: selected ? AppColors.navy : AppColors.border)),
+          onSelected: (_) {
+            if (selected) return;
+            setState(() => _categoryId = id);
+            _fetch();
+          },
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 46,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
+        children: [chip(main.id, context.tr('common.all')), for (final s in subs) chip(s.id, s.name)],
+      ),
+    );
   }
 
   Future<void> _fetch() async {
@@ -81,8 +123,8 @@ class _ProductListingScreenState extends State<ProductListingScreen> {
     final shop = context.read<ShopProvider>();
     try {
       final query = widget.searchQuery?.trim();
-      final results = query != null || widget.categoryId != null
-          ? await shop.searchProducts(query == null || query.length <= 100 ? query ?? '' : query.substring(0, 100), categoryId: widget.categoryId)
+      final results = query != null || _categoryId != null
+          ? await shop.searchProducts(query == null || query.length <= 100 ? query ?? '' : query.substring(0, 100), categoryId: _categoryId)
           : (widget.dealsOnly ? shop.deals : shop.latest);
       if (!mounted) return;
       // A copy, so sorting never reorders ShopProvider's own lists.
@@ -125,11 +167,13 @@ class _ProductListingScreenState extends State<ProductListingScreen> {
   @override
   Widget build(BuildContext context) {
     final wishlist = context.watch<WishlistProvider>();
+    final shop = context.watch<ShopProvider>();
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
         child: Column(
           children: [
+            _subcategoryChips(shop),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
               child: Row(

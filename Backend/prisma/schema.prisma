@@ -458,7 +458,9 @@ model Coupon {
 }
 model Category {
   id String @id @default(cuid())
-  name String @unique
+  // Unique within its parent (see @@unique below): "Men" can sit under both
+  // Shoes and Clothing. Top-level names are kept unique by the admin route.
+  name String
   icon String @default("shopping_bag")
   // How long a delivered product from this category can be returned for.
   // Set once per category by the admin; every product in it inherits it.
@@ -467,7 +469,16 @@ model Category {
   // or a sofa can be open-box; a bag of atta cannot, so the option only
   // appears on the categories the admin ticks.
   allowsUsedStock Boolean @default(false)
+  // One level of subcategories, like Amazon: Shoes > Men / Women / Kids.
+  // null = a top-level category. A subcategory never has children of its own.
+  parentId String?
+  parent Category? @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryTree")
+  // Order inside the strip / list; lower first, then by name.
+  sortOrder Int @default(0)
   products Product[]
+  @@unique([parentId, name])
+  @@index([parentId])
   @@map("categories")
 }
 model Product {

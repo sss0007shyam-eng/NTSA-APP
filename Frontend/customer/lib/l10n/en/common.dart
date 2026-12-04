@@ -13,6 +13,7 @@ const Map<String, String> enCommon = {
   'common.no': 'No',
   'common.view_all': 'View all',
   'common.see_all': 'See all',
+  'common.all': 'All',
   'common.search': 'Search',
   'common.loading': 'Loading...',
   'common.something_wrong': 'Something went wrong. Please try again.',

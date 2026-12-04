@@ -13,6 +13,7 @@ const Map<String, String> strings = {
   'common.no': 'Không',
   'common.view_all': 'Xem tất cả',
   'common.see_all': 'Xem tất cả',
+  'common.all': 'Tất cả',
   'common.search': 'Tìm kiếm',
   'common.loading': 'Đang tải...',
   'common.something_wrong': 'Đã xảy ra lỗi. Vui lòng thử lại.',

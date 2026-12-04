@@ -37,6 +37,8 @@ IconData iconForCategory(String key) {
       return Icons.favorite_rounded;
     case 'shoes':
       return Icons.hiking_rounded;
+    case 'all_categories':
+      return Icons.grid_view_rounded;
     case 'lawn_garden':
     case 'garden':
       return Icons.yard_rounded;
@@ -60,6 +62,7 @@ const Map<String, Color> _categoryColors = {
   'books': Color(0xFFEAB308),
   'health': Color(0xFFEF4444),
   'shoes': Color(0xFF0EA5E9),
+  'all_categories': Color(0xFF64748B),
   'lawn_garden': Color(0xFF16A34A),
   'garden': Color(0xFF16A34A),
 };

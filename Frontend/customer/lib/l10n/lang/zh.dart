@@ -13,6 +13,7 @@ const Map<String, String> strings = {
   'common.no': '否',
   'common.view_all': '查看全部',
   'common.see_all': '查看全部',
+  'common.all': '全部',
   'common.search': '搜索',
   'common.loading': '加载中...',
   'common.something_wrong': '出错了，请重试。',

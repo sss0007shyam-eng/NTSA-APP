@@ -13,6 +13,7 @@ const Map<String, String> strings = {
   'common.no': 'Hayır',
   'common.view_all': 'Tümünü gör',
   'common.see_all': 'Tümünü gör',
+  'common.all': 'Tümü',
   'common.search': 'Ara',
   'common.loading': 'Yükleniyor...',
   'common.something_wrong': 'Bir şeyler ters gitti. Lütfen tekrar deneyin.',

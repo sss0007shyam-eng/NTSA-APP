@@ -10,7 +10,21 @@ import '../models/assistant_reply.dart';
 import '../models/product.dart';
 
 class ShopProvider extends ChangeNotifier {
+  /// Every category, flat: each main category followed by its subcategories.
   List<ShopCategory> categories = [];
+
+  /// The main categories only (the home strip and the Categories tab).
+  List<ShopCategory> get topCategories => categories.where((c) => c.isTopLevel).toList();
+
+  /// The subcategories of [parentId] (Men / Women / Kids under Shoes).
+  List<ShopCategory> subcategoriesOf(String parentId) => categories.where((c) => c.parentId == parentId).toList();
+
+  ShopCategory? categoryById(String? id) {
+    for (final c in categories) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
   List<Product> deals = [];
   List<Product> latest = [];
   List<AppBanner> banners = [];

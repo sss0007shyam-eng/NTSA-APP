@@ -13,6 +13,7 @@ const Map<String, String> strings = {
   'common.no': 'Hapana',
   'common.view_all': 'Tazama zote',
   'common.see_all': 'Tazama zote',
+  'common.all': 'Zote',
   'common.search': 'Tafuta',
   'common.loading': 'Inapakia...',
   'common.something_wrong': 'Hitilafu imetokea. Tafadhali jaribu tena.',

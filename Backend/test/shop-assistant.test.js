@@ -125,7 +125,7 @@ const { db } = await import('../src/db.js');
 
 const TAG = 'assistant-test';
 const created = [];
-const category = await db.category.upsert({ where: { name: 'Sports' }, update: {}, create: { name: 'Sports', icon: 'sports' } });
+const category = await db.category.findFirst({ where: { name: 'Sports', parentId: null } }) ?? await db.category.create({ data: { name: 'Sports', icon: 'sports' } });
 
 /** A shoe in the test catalog. Everything defaults to a shop-visible product. */
 async function addShoe(name, pricePaise, extra = {}) {

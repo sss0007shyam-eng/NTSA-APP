@@ -180,12 +180,14 @@ try {
     ['Lawn & Garden', 'lawn_garden', 48, false],
   ];
   for (const [name, icon, refundWindowHours, allowsUsedStock] of categories) {
-    await db.category.upsert({ where: { name }, update: { refundWindowHours, allowsUsedStock }, create: { name, icon, refundWindowHours, allowsUsedStock } });
+    const found = await db.category.findFirst({ where: { name, parentId: null } });
+    if (found) await db.category.update({ where: { id: found.id }, data: { refundWindowHours, allowsUsedStock } });
+    else await db.category.create({ data: { name, icon, refundWindowHours, allowsUsedStock } });
   }
 
   const productIds = [];
   for (const [index, s] of samples.entries()) {
-    const c = await db.category.findUnique({ where: { name: s.category } });
+    const c = await db.category.findFirst({ where: { name: s.category, parentId: null } });
     const id = `sample-${index + 1}`;
     // The gallery is the product's own photo(s): every color's photo when
     // it has colors, otherwise the single photo given explicitly.
@@ -212,7 +214,7 @@ try {
   }
 
   for (const [index, s] of wholesaleSamples.entries()) {
-    const c = await db.category.findUnique({ where: { name: s.category } });
+    const c = await db.category.findFirst({ where: { name: s.category, parentId: null } });
     const images = s.colorImages ? Object.values(s.colorImages) : s.images;
     const fields = {
       name: s.name, description: s.description, categoryId: c.id,
